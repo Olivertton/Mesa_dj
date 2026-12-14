@@ -82,8 +82,13 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - La pantalla central muestra el efecto, el tiempo, el BPM y si está encendido.
 - **ESCUELA** (botón en la pantalla central):
   - **Pistas de práctica de hard techno** (150–155 BPM): "Generar 2 pistas" crea dos pistas nuevas (cada vez distintas) de 128 compases en frases de 16: intro con bombo, entra el rumble, cuerpo, break sin bombo con subida y redoble, vuelta con stabs y outro con bombo para mezclar. El deck 2 sale 1–3 BPM distinto para practicar el cuadre. Se guardan en la biblioteca (género "Hard techno", etiqueta "escuela") con el BPM exacto, el "1" y hot cues: 1 intro · 2 rumble · 3 cuerpo · 4 break · 5 vuelta · 6 outro. "Cargarlas en los decks" las pone listas.
-  - **Lecciones guiadas**: *Mezcla larga*, *Cruce de graves* y *Salida con eco*. La pantalla central te dice qué hacer, el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho (los pasos ya hechos se saltan solos). Funcionan con tus pistas o con las generadas. "Saltar paso" y "Salir" arriba.
-  - **Resultado** al terminar: si entraste en el 1 de la frase, el cuadre de los bombos en ms, el tiempo con los dos graves a la vez, si cruzaste los graves en el 1, cuántos compases duró la subida y la mezcla, y si encendiste el eco en el último compás. Con un consejo en lo que salió en rojo.
+  - **Lecciones guiadas, por niveles** (la pantalla central te dice qué hacer, el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho; funcionan con tus pistas o con las generadas; "Saltar paso" y "Salir" arriba):
+    - **Nivel 1 · Fundamentos**: *El deck por dentro* (PLAY, CUE, preescucha, hot cues) · *Cuenta las frases* (pulsa ¡AHORA! en el 1 de cada frase; la última vez sin ver el contador) · *Ganancia, EQ y filtro* (TRIM con el vúmetro, LOW, HI y CFX).
+    - **Nivel 2 · Cuadrar a oído**: *Iguala el tempo a oído* (sin SYNC: fader de tempo y jog) · *Corrige con el jog* (la app descuadra las pistas y tú las devuelves; ves el desfase en ms en directo) · *Entra en el 1 sin SYNC* (todo junto, 8 compases cuadrado).
+    - **Nivel 3 · Transiciones**: *Mezcla larga* · *Cruce de graves* · *Salida con eco*.
+    - **Nivel 4 · Recursos creativos**: *Alarga con un bucle* (bucle de 8 pulsos en el outro para darte tiempo) · *Salida con filtro* (barrido de CFX paso-alto).
+    - Tu mejor resultado de cada lección se guarda en la tablet y se ve en la lista (✓ = todo en verde).
+  - **Resultado** al terminar (según la lección): frases contadas, si usaste SYNC, cuánto tardaste en cuadrar con el jog, si entraste en el 1 de la frase, el cuadre de los bombos en ms, el tiempo con los dos graves a la vez, si cruzaste los graves en el 1, cuántos compases duró la subida y la mezcla, y si encendiste el eco en el último compás. Con un consejo en lo que salió en rojo.
 - **PAD XY** (botón en la pantalla central; **extra, la FLX4 no lo tiene**: es del estilo de algunos programas como djay): mientras tienes el dedo en el pad suena el Beat FX elegido con ▼▲; hacia la derecha más pulsos de tiempo, hacia arriba más cantidad. Al soltar, todo vuelve a como estaba en los controles de Beat FX.
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
@@ -101,6 +106,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 8. **Hecho:** scratch real en el plato (también hacia atrás), pitch bend en el anillo, contador de frases, copia de seguridad de los datos, modo caché y pad XY (extra).
 9. **Hecho:** Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas con puntuación.
 10. **Hecho:** SMART CFX, SMART FADER, IN/OUT ADJ y puntos de memoria; modo ayuda, valores al mover, vibración, menú, colores de deck y botones más cómodos.
+11. **Hecho:** Escuela por niveles: 11 lecciones de fundamentos a recursos creativos, con medidas en directo y progreso guardado.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |

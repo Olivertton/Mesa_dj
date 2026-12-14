@@ -353,3 +353,14 @@ body.helpmode .help-sel { outline: 2px solid var(--accent) !important; }
 @keyframes blinkb { to { background: var(--accent); color: #111; } }
 .callgrp .sub { font-size: calc(var(--fs) * .78); white-space: nowrap; letter-spacing: 0; }
 .callgrp { gap: 6px; }
+/* Escuela por niveles */
+.sc-list { display: flex; flex-direction: column; gap: 4px; }
+.sc-level { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding: 4px 0; border-bottom: 1px solid var(--accent); color: var(--accent); }
+.sc-level span { color: var(--dim); font-size: .85em; }
+.sc-score { font-size: .85em; margin-left: 6px; font-weight: 600; }
+.sc-score.good { color: #35d07f; } .sc-score.mid { color: #ffb020; }
+.coach-row { display: flex; align-items: center; gap: 8px; min-height: 0; }
+.coach-live { flex: 1 1 auto; color: #ffcf8a; font-size: clamp(9px, 1.7vh, 13px); font-variant-numeric: tabular-nums; font-weight: 600; }
+.coach-tap { flex: 0 0 auto; background: var(--accent); color: #111; border: 0; border-radius: 8px; font: inherit; font-weight: 800; padding: 6px 18px; font-size: clamp(11px, 2.2vh, 17px); touch-action: none; }
+.coach-tap[hidden] { display: none; }
+.coach-tap:active { transform: translateY(1px); filter: brightness(1.2); }

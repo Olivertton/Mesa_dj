@@ -76,8 +76,176 @@
     hl: function () { return [R().decks[1].play.btn]; },
     done: function (s) { s.entry = offPhrase(A.decks[0]); s.t2 = performance.now(); s.mixing = true; } };
 
-  // ---------- lecciones ----------
+  // Pasos más usados en los niveles nuevos
+  function noSync() { A.decks[1].syncTo = null; }
+  // condición que tiene que mantenerse `secs` segundos seguidos
+  function sustain(s, key, cond, secs) {
+    var now = performance.now();
+    if (!cond) { s[key] = 0; return false; }
+    if (!s[key]) s[key] = now;
+    return now - s[key] >= secs * 1000;
+  }
+  function bars(sec, d) { return sec / (240 / (d || A.decks[0]).currentBpm()); }
+  var Q = {
+    load1: { t: 'Carga una pista en el deck 1 (MENÚ → BIBLIOTECA, o MENÚ → ESCUELA → "Generar 2 pistas").',
+      ok: function () { return A.decks[0].buffer && A.decks[0].bpm; }, hl: function () { return [R().menuBtn.btn, R().decks[0].load.btn]; } },
+    one1: { t: 'Marca el "1" de la frase del deck 1 (botón rojo 1 de su pantalla). En las pistas generadas ya viene marcado.',
+      ok: function () { return A.decks[0].downbeat != null; }, hl: function () { return [document.querySelector('.dscreen.d1 .one')]; } },
+    play1only: { t: 'Pulsa PLAY en el deck 1 (fader 1 arriba).',
+      ok: function () { return A.decks[0].playing && A.mixState.chan[0] > 0.5; }, hl: function () { return [R().decks[0].play.btn, R().chanFaders[0]]; } },
+    tempoEar: { t: 'Iguala el tempo SIN SYNC: mueve el fader de tempo del deck 2 hasta que su BPM sea el del deck 1 (arriba = más lento). Ve despacio al final.',
+      setup: noSync, ok: function () { return bpmMatch() && !A.decks[1].syncTo; },
+      hl: function () { return [R().decks[1].tempo.el]; },
+      live: function () { var a = A.decks[0].currentBpm(), b = A.decks[1].currentBpm(); return a && b ? 'Deck 1 ' + a.toFixed(2) + ' · deck 2 ' + b.toFixed(2) + ' BPM' : ''; } },
+    watchSync: function (s) { if (A.decks[1].syncTo) s.usedSync = true; }
+  };
+  function liveDrift() { var d = driftMs(); return d === null ? '' : 'Desfase de los bombos: ' + d.toFixed(0) + ' ms' + (d < 12 ? ' ✓' : ''); }
+
+  // ---------- lecciones, por niveles ----------
+  var LEVELS = ['Nivel 1 · Fundamentos', 'Nivel 2 · Cuadrar a oído', 'Nivel 3 · Transiciones', 'Nivel 4 · Recursos creativos'];
   var LESSONS = [
+    // ----- nivel 1 -----
+    { id: 'deck', level: 0, title: 'El deck por dentro', desc: 'PLAY, el punto CUE, la preescucha y los hot cues: lo que harás mil veces por sesión.',
+      steps: [Q.load1, Q.play1only,
+        { t: 'Pausa con PLAY y fija un punto cue: con la pista parada en otro sitio, pulsa CUE (el botón se ilumina).',
+          setup: function (s) { s.cue0 = A.decks[0].cuePoint; },
+          ok: function (s) { var d = A.decks[0]; return !d.playing && Math.abs(d.cuePoint - s.cue0) > 0.05 && Math.abs(d.pos - d.cuePoint) < 0.02; },
+          hl: function () { return [R().decks[0].play.btn, R().decks[0].cue.btn]; } },
+        { t: 'Mantén pulsado CUE: suena mientras lo mantienes y al soltar vuelve al punto. Hazlo una vez.',
+          ok: function (s) { var d = A.decks[0]; if (d.cuePreview) s.prev = true; return s.prev && !d.cuePreview && !d.playing; },
+          hl: function () { return [R().decks[0].cue.btn]; } },
+        { t: 'Hot cue: en modo HOT CUE, toca un pad vacío (apagado) para guardar ahí un punto.',
+          setup: function (s) { s.hc0 = A.decks[0].hotcues.map(function (h) { return h; }); },
+          ok: function (s) { var hc = A.decks[0].hotcues; for (var k = 0; k < 8; k++) if (s.hc0[k] === null && hc[k] !== null) { s.hcNew = k; return true; } return false; },
+          hl: function () { return [R().decks[0].modeBtns[0].btn, R().decks[0].pads[0].el.parentNode]; } },
+        { t: 'Dale PLAY, deja que avance unos segundos y toca ese pad: la pista salta a tu hot cue sin pararse.',
+          setup: function (s) { s.t0 = performance.now(); },
+          ok: function (s) { var d = A.decks[0], h = d.hotcues[s.hcNew]; return d.playing && h !== null && performance.now() - s.t0 > 3000 && d.position() - h >= 0 && d.position() - h < 0.4; },
+          hl: function (s) { return [R().decks[0].play.btn]; } }
+      ] },
+    { id: 'phrase', level: 0, title: 'Cuenta las frases', desc: 'En techno todo pasa cada 16 compases. Aprende a sentir el 1 de la frase: pulsa ¡AHORA! justo cuando empiece.',
+      steps: [Q.load1, Q.one1, Q.play1only,
+        { t: 'Cuenta con el contador (F · compás/16 · ●○○○) y escucha: cada frase suele cambiar algo. Pulsa ¡AHORA! justo en el 1 de la próxima frase.',
+          tap: '¡AHORA!', live: function () { var b = inPhraseBar(A.decks[0]); return b === null ? '' : 'Compás ' + (b + 1) + ' de 16'; },
+          onTap: function (s) { (s.taps = s.taps || []).push(offPhrase(A.decks[0])); return s.taps.length >= 1; } },
+        { t: 'Otra vez, en el 1 de la siguiente frase. Intenta mirar menos el contador y escuchar más.', tap: '¡AHORA!',
+          live: function () { var b = inPhraseBar(A.decks[0]); return b === null ? '' : 'Compás ' + (b + 1) + ' de 16'; },
+          onTap: function (s) { s.taps.push(offPhrase(A.decks[0])); return true; } },
+        { t: 'Y la última, esta vez sin mirar el contador (tapado): solo escuchando.', tap: '¡AHORA!',
+          setup: function () { var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = 'hidden'; },
+          onTap: function (s) { s.taps.push(offPhrase(A.decks[0])); var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = ''; return true; } }
+      ] },
+    { id: 'eq', level: 0, title: 'Ganancia, EQ y filtro', desc: 'Ajusta el volumen de entrada con TRIM y escucha qué quita cada banda de la EQ y el filtro CFX.',
+      steps: [Q.load1, Q.play1only,
+        { t: 'Ajusta el TRIM del canal 1 para que el vúmetro llegue al naranja sin tocar el rojo (mantenlo así 3 segundos).',
+          ok: function (s) {                     // los golpes llegan al naranja y nada toca el rojo durante 3 s
+            var v = A.vu(0), now = performance.now();
+            if (!s.redT) s.redT = now;
+            if (v >= 6) s.redT = now;
+            if (v >= 4) s.hiT = now;
+            return now - s.redT > 3000 && s.hiT && now - s.hiT < 700;
+          },
+          hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[0]]; },
+          live: function () { var v = A.vu(0); return 'Vúmetro: ' + ['vacío', 'bajo', 'bajo', 'medio', 'bien', 'bien (naranja)', '¡ROJO! baja el TRIM'][Math.max(0, v)]; } },
+        { t: 'Baja LOW del canal 1 al mínimo: el bombo y el bajo desaparecen. Así se prepara el deck que entra.',
+          ok: function () { return A.mixState.eq[0].low < 0.08; }, hl: function () { return [R().eqKnobs[0].low]; } },
+        { t: 'Devuelve LOW al centro (doble toque en el knob lo centra).',
+          ok: function () { return Math.abs(A.mixState.eq[0].low - 0.5) < 0.02; }, hl: function () { return [R().eqKnobs[0].low]; } },
+        { t: 'Ahora quita los agudos: HI al mínimo. Suena apagado, como detrás de una pared.',
+          ok: function () { return A.mixState.eq[0].hi < 0.08; }, hl: function () { return [R().eqKnobs[0].hi]; } },
+        { t: 'HI al centro otra vez.', ok: function () { return Math.abs(A.mixState.eq[0].hi - 0.5) < 0.02; }, hl: function () { return [R().eqKnobs[0].hi]; } },
+        { t: 'Gira CFX del canal 1 casi del todo a la izquierda (filtro paso-bajo) y escucha cómo se cierra.',
+          ok: function () { return A.mixState.cfx[0] < -0.7; }, hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[4]]; } },
+        { t: 'Ahora casi del todo a la derecha (paso-alto): solo quedan los agudos. Útil para sacar un tema.',
+          ok: function () { return A.mixState.cfx[0] > 0.7; }, hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[4]]; } },
+        { t: 'Y CFX al centro (doble toque).', ok: function () { return Math.abs(A.mixState.cfx[0]) < 0.03; }, hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[4]]; } }
+      ] },
+
+    // ----- nivel 2 -----
+    { id: 'tempo', level: 1, title: 'Iguala el tempo a oído', desc: 'Sin SYNC: el fader de tempo y el jog. Es la habilidad básica que te hará falta con la mesa real (y la que más se entrena).',
+      watch: Q.watchSync,
+      steps: [P.load, P.out, P.play1,
+        { t: 'Deck 2: fader 2 abajo, CUE del canal 2 encendido y PLAY. Lo oirás solo por los auriculares.',
+          ok: function () { var m = A.mixState; return m.chan[1] < 0.1 && m.hp.cue[1] && A.decks[1].playing; },
+          hl: function () { return [R().chanFaders[1], R().cueBtns[1].btn, R().decks[1].play.btn]; } },
+        Q.tempoEar,
+        { t: 'Los BPM coinciden, pero los bombos no caen juntos: empuja o frena el deck 2 con el ANILLO exterior del jog hasta que suenen como uno solo (mantenlo 4 segundos).',
+          setup: function (s) { s.tFix = performance.now(); },
+          ok: function (s) { var d = driftMs(); return sustain(s, 'alignT', d !== null && d < 12, 4); },
+          hl: function () { return [R().decks[1].jog]; }, live: liveDrift,
+          done: function (s) { s.fixSec = (performance.now() - s.tFix) / 1000 - 4; s.finalDrift = driftMs(); } }
+      ] },
+    { id: 'nudge', level: 1, title: 'Corrige con el jog', desc: 'Dos pistas sonando juntas se descuadran (y en la mesa real, sin SYNC, pasa todo el rato). La app las desfasa y tú las devuelves a su sitio.',
+      steps: [P.load, P.out, P.play1,
+        { t: 'Pon a sonar el deck 2 cuadrado con el 1 (SYNC está permitido aquí) y sube su fader.',
+          ok: function () { return A.decks[1].playing && A.mixState.chan[1] > 0.6 && bpmMatch() && driftMs() !== null && driftMs() < 15; },
+          hl: function () { return [R().decks[1].sync.btn, R().decks[1].play.btn, R().chanFaders[1]]; } },
+        { t: '¡Se han descuadrado! (galope). El deck 2 va por DELANTE: frénalo con el anillo del jog (gíralo en contra de las agujas del reloj) hasta cuadrarlo.',
+          setup: function (s) { var d = A.decks[1]; d.syncTo = null; d.seek(d.position() + 0.22 * 60 / d.bpm); s.tA = performance.now(); },
+          ok: function (s) { var d = driftMs(); return sustain(s, 'n1', d !== null && d < 12, 3); },
+          hl: function () { return [R().decks[1].jog]; }, live: liveDrift,
+          done: function (s) { (s.fix = s.fix || []).push((performance.now() - s.tA) / 1000 - 3); } },
+        { t: 'Ahora va por DETRÁS: empújalo (a favor de las agujas del reloj) hasta cuadrarlo.',
+          setup: function (s) { var d = A.decks[1]; d.seek(d.position() - 0.18 * 60 / d.bpm); s.tA = performance.now(); },
+          ok: function (s) { var d = driftMs(); return sustain(s, 'n2', d !== null && d < 12, 3); },
+          hl: function () { return [R().decks[1].jog]; }, live: liveDrift,
+          done: function (s) { s.fix.push((performance.now() - s.tA) / 1000 - 3); } },
+        { t: 'Última: un poco de tempo de más. Corrige el fader de tempo del deck 2 Y el jog, hasta que aguante cuadrado 6 segundos.',
+          setup: function (s) { var d = A.decks[1]; d.setTempo(d.tempo + 0.004); s.tA = performance.now(); },
+          ok: function (s) { var d = driftMs(); return sustain(s, 'n3', d !== null && d < 12 && bpmMatch(), 6); },
+          hl: function () { return [R().decks[1].tempo.el, R().decks[1].jog]; },
+          live: function () { return liveDrift() + ' · ' + Q.tempoEar.live(); },
+          done: function (s) { s.fix.push((performance.now() - s.tA) / 1000 - 6); } }
+      ] },
+    { id: 'entry', level: 1, title: 'Entra en el 1 sin SYNC', desc: 'Todo junto: tempo a oído, preescucha, entrada en el 1 de la frase y mantenerlo cuadrado 8 compases con el jog.',
+      watch: Q.watchSync,
+      steps: [P.load, P.one, P.out, P.play1, P.prep2low, Q.tempoEar, P.cue2, START2,
+        { t: 'Sube el fader del deck 2 y mantén los bombos cuadrados 8 compases, corrigiendo con el anillo del jog si se separan.',
+          setup: function (s) { s.t8 = performance.now(); },
+          ok: function (s) { return A.mixState.chan[1] > 0.6 && bars((performance.now() - s.t8) / 1000) >= 8; },
+          hl: function () { return [R().chanFaders[1], R().decks[1].jog]; }, live: liveDrift }
+      ] },
+
+    // ----- nivel 3 -----
+    null, null, null,   // (se rellenan abajo con las tres transiciones)
+
+    // ----- nivel 4 -----
+    { id: 'loopext', level: 3, title: 'Alarga con un bucle', desc: 'El tema que suena se acaba y aún no has entrado: un bucle de 8 pulsos te da tiempo, y lo sueltas al cruzar.',
+      steps: [P.load, P.one, P.out,
+        { t: 'Lleva el deck 1 a su outro (en las pistas generadas, hot cue 6) y dale PLAY con el fader 1 arriba.',
+          ok: function () { var d = A.decks[0]; return d.playing && A.mixState.chan[0] > 0.6 && d.duration - d.position() < 16 * 240 / d.currentBpm(); },
+          hl: function () { return [R().decks[0].pads[5].el, R().decks[0].play.btn]; } },
+        { t: 'Antes de que se acabe, en el 1 de un compás, haz un bucle de 8 pulsos (SHIFT + BEAT JUMP = BEAT LOOP, pad "8"; o 4 BEAT y ►).',
+          ok: function () { var d = A.decks[0]; return d.loopActive && Math.abs(d.loopBeats() - 8) < 0.01; },
+          hl: function () { return [R().decks[0].modeBtns[2].btn, R().decks[0].bLoop4.btn]; },
+          done: function (s) { var d = A.decks[0], b = (d.loopStart - (d.downbeat != null ? d.downbeat : d.firstBeat)) / (60 / d.bpm); s.loopBar = ((b % 4) + 4) % 4; } },
+        P.prep2low, P.tempo, P.cue2,
+        { t: 'Con el bucle sonando, lanza el deck 2 en el 1 de su frase (cuando el bucle vuelva a empezar).',
+          ok: function () { return A.decks[1].playing; }, hl: function () { return [R().decks[1].play.btn]; },
+          done: function (s) { s.t2 = performance.now(); s.mixing = true; } },
+        { t: 'Sube el fader del deck 2 y cruza los graves (LOW 1 abajo, LOW 2 al centro).',
+          ok: function () { var m = A.mixState; return m.chan[1] > 0.85 && m.eq[0].low < 0.12 && m.eq[1].low > 0.4; },
+          hl: function () { return [R().chanFaders[1], R().eqKnobs[0].low, R().eqKnobs[1].low]; } },
+        { t: 'Suelta el bucle del deck 1 (OUT) y baja su fader.',
+          ok: function () { return !A.decks[0].loopActive && (A.mixState.chan[0] < 0.08 || !A.decks[0].playing); },
+          hl: function () { return [R().decks[0].bOut.btn, R().chanFaders[0]]; } }
+      ] },
+    { id: 'filterout', level: 3, title: 'Salida con filtro', desc: 'Sacas el tema viejo cerrando su filtro paso-alto poco a poco mientras el nuevo ya manda.',
+      steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
+        { t: 'Sube el fader del deck 2 y cruza los graves en el 1 (LOW 1 abajo, LOW 2 al centro).',
+          ok: function () { var m = A.mixState; return m.chan[1] > 0.85 && m.eq[0].low < 0.12 && m.eq[1].low > 0.4; },
+          hl: function () { return [R().chanFaders[1], R().eqKnobs[0].low, R().eqKnobs[1].low]; } },
+        { t: 'Gira poco a poco el CFX del deck 1 hacia la derecha (paso-alto), a lo largo de unos 8 compases, hasta casi el final.',
+          ok: function (s) { var x = A.mixState.cfx[0]; if (x > 0.1 && !s.sw0) s.sw0 = performance.now(); return x > 0.8; },
+          hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[4]]; },
+          done: function (s) { s.sweepBars = s.sw0 ? bars((performance.now() - s.sw0) / 1000) : 0; } },
+        { t: 'Baja el fader del deck 1 y devuelve su CFX al centro (doble toque).',
+          ok: function () { return A.mixState.chan[0] < 0.08 && Math.abs(A.mixState.cfx[0]) < 0.05; },
+          hl: function () { return [R().chanFaders[0], document.querySelectorAll('.chan.c1 .knob')[4]]; } }
+      ] }
+  ];
+
+  var TRANSITIONS = [
     { id: 'blend', title: 'Mezcla larga', desc: 'La transición básica del techno: entras con los graves quitados, subes el fader durante unos compases y cruzas los graves en un 1 de frase.',
       steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
         { t: 'Sube el fader del deck 2 poco a poco, en unos 8 compases. Escucha que los bombos vayan juntos (si se separan, corrige con el anillo del jog).',
@@ -123,15 +291,27 @@
       // en esta lección, el momento de entrada se mide al pulsar PLAY (aunque el fader se baje un instante después)
       watch: function (s) { if (s.entry == null && A.decks[1].playing) { s.entry = offPhrase(A.decks[0]); s.t2 = performance.now(); s.mixing = true; } } }
   ];
+  TRANSITIONS.forEach(function (L, k) { L.level = 2; LESSONS[6 + k] = L; });
+
+  // ---------- progreso (se guarda en el dispositivo) ----------
+  function loadProg() { try { return JSON.parse(localStorage.getItem('mesadj.school') || '{}') || {}; } catch (e) { return {}; } }
+  function saveProg(id, good, total) {
+    var p = loadProg(), old = p[id];
+    if (!old || good / Math.max(1, total) >= old.good / Math.max(1, old.total)) p[id] = { good: good, total: total, t: Date.now() };
+    try { localStorage.setItem('mesadj.school', JSON.stringify(p)); } catch (e) { /* sin almacenamiento */ }
+  }
 
   // ---------- desarrollo de la lección ----------
   function start(lesson) {
-    cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0 };
+    cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0, shown: -1 };
     D.mgr.hidden = true;
     D.coach.hidden = false;
     show();
   }
-  function stop() { cur = null; D.coach.hidden = true; highlight([]); }
+  function stop() {
+    cur = null; D.coach.hidden = true; highlight([]);
+    var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = '';
+  }
 
   var hlEls = [];
   function highlight(list) {
@@ -142,9 +322,24 @@
 
   function show() {
     var st = cur.L.steps[cur.i];
+    if (cur.shown !== cur.i) { cur.shown = cur.i; if (st.setup) st.setup(cur.s); }
     D.cTitle.textContent = 'ESCUELA · ' + cur.L.title + ' · paso ' + (cur.i + 1) + '/' + cur.L.steps.length;
     D.cText.textContent = st.t;
-    highlight(st.hl ? st.hl() : []);
+    D.cTap.hidden = !st.tap;
+    D.cTap.textContent = st.tap || '';
+    D.cLive.textContent = '';
+    highlight(st.hl ? st.hl(cur.s) : []);
+  }
+
+  function advance() {
+    var st = cur.L.steps[cur.i];
+    if (st.done) st.done(cur.s);
+    cur.i++;
+    if (cur.i >= cur.L.steps.length) { finish(); return; }
+    D.cText.textContent = '✓ ' + D.cText.textContent;
+    D.cTap.hidden = true;
+    cur.doneT = performance.now() + 600;
+    setTimeout(function () { if (cur) show(); }, 600);
   }
 
   function tick() {
@@ -161,39 +356,40 @@
     }
     if (now < cur.doneT) return;               // pequeña pausa con el ✓ antes del siguiente paso
     var st = cur.L.steps[cur.i];
-    if (st.ok()) {
-      if (st.done) st.done(s);
-      cur.i++;
-      if (cur.i >= cur.L.steps.length) { finish(); return; }
-      D.cText.textContent = '✓ ' + D.cText.textContent;
-      cur.doneT = now + 600;
-      setTimeout(function () { if (cur) show(); }, 600);
-    }
+    if (st.live) { var lv = st.live(s); if (D.cLive.textContent !== lv) D.cLive.textContent = lv; }
+    if (st.ok && st.ok(s)) advance();
   }
 
   function finish() {
     var s = cur.s, L = cur.L, rows = [];
     function r(okv, label, val, tip) { rows.push([okv, label, val, tip]); }
-    if (s.entry != null) {
-      var e = Math.abs(s.entry);
-      r(e <= 1, 'Entrada en el 1 de la frase', e < 0.25 ? 'en el 1' : (e.toFixed(1) + ' pulsos ' + (s.entry < 0 ? 'antes' : 'tarde')),
-        'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.');
+    function beatsTxt(x) { var a = Math.abs(x); return a < 0.25 ? 'en el 1' : a.toFixed(1) + ' pulsos ' + (x < 0 ? 'antes' : 'tarde'); }
+    if (s.taps && s.taps.length) {
+      var avgT = s.taps.reduce(function (a, b) { return a + Math.abs(b); }, 0) / s.taps.length;
+      r(avgT <= 1, 'Frases contadas', s.taps.map(beatsTxt).join(' · '), 'Cuenta los compases de 4 en 4 y fíjate en los cambios: casi siempre algo entra o sale en el 1.');
     }
+    if (s.usedSync !== undefined || L.id === 'tempo' || L.id === 'entry') r(!s.usedSync, 'Sin SYNC', s.usedSync ? 'usaste SYNC' : 'a oído', 'Aquí se trata de entrenar el oído: hazlo con el fader de tempo y el jog.');
+    if (s.fixSec != null) r(s.fixSec < 20, 'Cuadrar con el jog', s.fixSec.toFixed(0) + ' s', 'Empujones cortos: si el desfase crece, empujaste hacia el lado contrario.');
+    if (s.fix && s.fix.length) r(Math.max.apply(null, s.fix) < 15, 'Correcciones', s.fix.map(function (x) { return Math.max(0, x).toFixed(0) + ' s'; }).join(' · '), 'Escucha el "galope": cuanto más rápido es, más separados están.');
+    if (s.entry != null) r(Math.abs(s.entry) <= 1, 'Entrada en el 1 de la frase', beatsTxt(s.entry), 'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.');
     if (s.drift.length) {
       var avg = s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, mx = Math.max.apply(null, s.drift);
       r(avg < 15, 'Cuadre de bombos', 'media ' + avg.toFixed(0) + ' ms · máx ' + mx.toFixed(0) + ' ms',
         'Si suena a "galope", los bombos se separan: SYNC, o corrige empujando o frenando con el anillo del jog.');
     }
-    if (L.id !== 'echo') r(s.clash < 1, 'Dos graves a la vez', s.clash.toFixed(1) + ' s', 'Con los dos LOW arriba los bajos chocan y emborronan: cruza en un solo movimiento.');
-    if (s.swap != null) {
-      var w = Math.abs(s.swap);
-      r(w <= (L.id === 'swap' ? 1 : 2), 'Cruce de graves en el 1', w < 0.5 ? 'en el 1' : (w.toFixed(1) + ' pulsos ' + (s.swap < 0 ? 'antes' : 'tarde')), 'El cambio suena natural justo al empezar una frase.');
-    }
+    if (s.mixing && L.id !== 'echo') r(s.clash < 1, 'Dos graves a la vez', s.clash.toFixed(1) + ' s', 'Con los dos LOW arriba los bajos chocan y emborronan: cruza en un solo movimiento.');
+    if (s.swap != null) r(Math.abs(s.swap) <= (L.id === 'swap' ? 1 : 2), 'Cruce de graves en el 1', beatsTxt(s.swap), 'El cambio suena natural justo al empezar una frase.');
     if (s.riseBars != null) r(s.riseBars >= 4, 'Subida del fader', s.riseBars.toFixed(1) + ' compases', 'En una mezcla larga sube despacio: 4–16 compases.');
     if (s.echoBar != null) r(s.echoBar === 15, 'Eco en el último compás', 'compás ' + (s.echoBar + 1) + '/16', 'Enciéndelo en el compás 16 para que la cola llene el hueco hasta el 1.');
+    if (s.loopBar != null) r(Math.min(s.loopBar, 4 - s.loopBar) < 0.25, 'Bucle en el 1 del compás', Math.min(s.loopBar, 4 - s.loopBar) < 0.25 ? 'sí' : 'desplazado ' + s.loopBar.toFixed(1) + ' pulsos', 'Lanza el bucle en el primer pulso del compás para que no se note el corte.');
+    if (s.sweepBars != null) r(s.sweepBars >= 4, 'Barrido del filtro', s.sweepBars.toFixed(1) + ' compases', 'Un barrido lento (8 compases o más) suena intencionado; rápido parece un error.');
     if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '');
+    if (!rows.length) r(true, 'Lección completada', 'todos los pasos', '');
+    var good = rows.filter(function (x) { return x[0]; }).length;
+    saveProg(L.id, good, rows.length);
     stop();
     showResults(L, rows);
+    renderLessons();
   }
 
   // ---------- ventana de la Escuela ----------
@@ -233,17 +429,9 @@
 
     var les = el('div', 'sc-card');
     les.appendChild(el('h3', '', 'Lecciones'));
-    les.appendChild(el('p', '', 'Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Al final verás tu resultado.'));
-    LESSONS.forEach(function (L) {
-      var it = el('div', 'sc-lesson');
-      var tx = el('div', '');
-      tx.appendChild(el('b', '', L.title));
-      tx.appendChild(el('p', '', L.desc));
-      it.appendChild(tx);
-      var go = it.appendChild(el('button', 'lm-btn acc', 'Empezar'));
-      go.addEventListener('click', function () { start(L); });
-      les.appendChild(it);
-    });
+    les.appendChild(el('p', '', 'Por niveles, de lo básico a lo creativo. Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Tu mejor resultado se guarda.'));
+    D.lessonList = les.appendChild(el('div', 'sc-list'));
+    renderLessons();
     D.results = el('div', 'sc-results'); D.results.hidden = true;
     les.appendChild(D.results);
     body.appendChild(les);
@@ -258,13 +446,47 @@
     var quit = ch.appendChild(el('button', '', 'Salir'));
     c.appendChild(ch);
     D.cText = c.appendChild(el('div', 'coach-text'));
+    var cr = c.appendChild(el('div', 'coach-row'));
+    D.cLive = cr.appendChild(el('span', 'coach-live'));
+    D.cTap = cr.appendChild(el('button', 'coach-tap'));
+    D.cTap.hidden = true;
+    D.cTap.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (!cur || performance.now() < cur.doneT) return;
+      var st = cur.L.steps[cur.i];
+      if (st.onTap && st.onTap(cur.s)) advance();
+    });
     smid.appendChild(c);
     skip.addEventListener('click', function () {
       if (!cur) return;
       cur.i++;
       if (cur.i >= cur.L.steps.length) finish(); else show();
+      if (cur) cur.doneT = 0;
     });
     quit.addEventListener('click', stop);
+  }
+
+  function renderLessons() {
+    var box = D.lessonList, prog = loadProg();
+    box.textContent = '';
+    LEVELS.forEach(function (name, lv) {
+      var ls = LESSONS.filter(function (L) { return L.level === lv; });
+      var doneN = ls.filter(function (L) { return prog[L.id] && prog[L.id].good === prog[L.id].total; }).length;
+      var h = box.appendChild(el('div', 'sc-level'));
+      h.appendChild(el('b', '', name));
+      h.appendChild(el('span', '', doneN + '/' + ls.length + ' superadas'));
+      ls.forEach(function (L) {
+        var it = el('div', 'sc-lesson'), p = prog[L.id];
+        var tx = el('div', '');
+        var tl = tx.appendChild(el('b', '', L.title));
+        if (p) tl.appendChild(el('span', 'sc-score ' + (p.good === p.total ? 'good' : 'mid'), (p.good === p.total ? ' ✓ ' : ' ') + p.good + '/' + p.total));
+        tx.appendChild(el('p', '', L.desc));
+        it.appendChild(tx);
+        var go = it.appendChild(el('button', 'lm-btn acc', p ? 'Repetir' : 'Empezar'));
+        go.addEventListener('click', function () { start(L); });
+        box.appendChild(it);
+      });
+    });
   }
 
   function showResults(L, rows) {
@@ -328,7 +550,7 @@
     open: function () { D.mgr.hidden = false; },
     tick: tick,
     active: function () { return !!cur; },
-    _lessons: LESSONS,
+    _lessons: LESSONS, _levels: LEVELS,
     _start: function (id) { LESSONS.forEach(function (L) { if (L.id === id) start(L); }); },
     _state: function () { return cur; }
   };
