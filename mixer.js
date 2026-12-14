@@ -52,6 +52,28 @@
     return 0.9 * Math.pow(v / 0.8, 2);
   }
 
+  // Auriculares. MIX (0 = solo CUE, 1 = solo MASTER, centro = los dos al máximo). LEVEL: volumen de salida.
+  function hpMix(m) {
+    m = clamp(m, 0, 1);
+    return { cue: Math.min(1, 2 * (1 - m)), mst: Math.min(1, 2 * m) };
+  }
+  function hpLevel(v) {
+    v = clamp(v, 0, 1);
+    return 2.5 * v * v; // con LEVEL en el centro, unos –4 dB; al máximo, +8 dB (el limitador final protege)
+  }
+
+  /* Ganancias del enrutado de salida según el modo:
+   *  0 MASTER: se oye solo el master (como antes; CUE y MIX no se oyen)
+   *  1 AURIC.: lo que sonaría en los auriculares de la mesa: mezcla CUE ↔ MASTER (MIX) × LEVEL
+   *  2 SPLIT : cable divisor: oreja izquierda = CUE, oreja derecha = MASTER (ambos en mono) × LEVEL
+   * masterCue: el botón CUE del master fuerza que el master suene al máximo en los auriculares. */
+  function outGains(mode, mix, level, masterCue) {
+    var lv = hpLevel(level), mx = hpMix(mix);
+    if (mode === 1) return { mst: lv * (masterCue ? 1 : mx.mst), cue: lv * mx.cue, splitCue: 0, splitMst: 0 };
+    if (mode === 2) return { mst: 0, cue: 0, splitCue: lv, splitMst: lv };
+    return { mst: 1, cue: 0, splitCue: 0, splitMst: 0 };
+  }
+
   // Pico (0..1) → número de LEDs encendidos (0..6) del vúmetro.
   var LED_DB = [-42, -30, -20, -12, -6, -1.5];
   function ledCount(peak) {
@@ -72,12 +94,26 @@
     this.limiter.ratio.value = 20;
     this.limiter.attack.value = 0.002;
     this.limiter.release.value = 0.08;
-    this.master.connect(this.limiter);
+    // salida: master y bus de CUE llegan a outSum por distintos caminos según el modo (ver outGains) → limitador → altavoz
+    this.outSum = ctx.createGain();
+    this.mstOut = ctx.createGain();
+    this.cueBus = ctx.createGain();
+    this.cueOut = ctx.createGain(); this.cueOut.gain.value = 0;
+    this.splitCue = ctx.createGain(); this.splitCue.gain.value = 0;
+    this.splitMst = ctx.createGain(); this.splitMst.gain.value = 0;
+    this.merger = ctx.createChannelMerger(2);
+    this.master.connect(this.mstOut); this.mstOut.connect(this.outSum);
+    this.cueBus.connect(this.cueOut); this.cueOut.connect(this.outSum);
+    this.cueBus.connect(this.splitCue); this.splitCue.connect(this.merger, 0, 0);   // izquierda = CUE
+    this.master.connect(this.splitMst); this.splitMst.connect(this.merger, 0, 1);   // derecha = MASTER
+    this.merger.connect(this.outSum);
+    this.outSum.connect(this.limiter);
     this.limiter.connect(ctx.destination);
+    this.hp = { mode: 0, mix: 0.5, level: 0.5, masterCue: false, cue: [false, false] };
 
     this.ch = [0, 1].map(function () {
       var c = {
-        trim: ctx.createGain(), fader: ctx.createGain(), xf: ctx.createGain(),
+        trim: ctx.createGain(), fader: ctx.createGain(), xf: ctx.createGain(), cueSend: ctx.createGain(),
         meter: ctx.createAnalyser(),
         low: ctx.createBiquadFilter(), mid: ctx.createBiquadFilter(), hi: ctx.createBiquadFilter(),
         lp: ctx.createBiquadFilter(), hp: ctx.createBiquadFilter()
@@ -93,6 +129,9 @@
       c.trim.connect(c.low); c.low.connect(c.mid); c.mid.connect(c.hi);
       c.hi.connect(c.lp); c.lp.connect(c.hp); c.hp.connect(c.fader);
       c.fader.connect(c.xf);
+      c.cueSend.gain.value = 0;
+      c.hp.connect(c.cueSend);        // CUE del canal: después de EQ y CFX, antes del fader (como en la mesa)
+      c.cueSend.connect(self.cueBus);
       c.fader.connect(c.meter);       // el vúmetro mide después del trim y del fader, antes del crossfader
       c.xf.connect(self.master);
       return c;
@@ -119,6 +158,20 @@
   };
   Mixer.prototype.setMaster = function (v) { this._set(this.master.gain, masterGain(v)); };
 
+  // Entrada del sampler: va al master, sin pasar por canales ni crossfader.
+  Mixer.prototype.samplerInput = function () { return this.master; };
+
+  Mixer.prototype._updateOut = function () {
+    var h = this.hp, g = outGains(h.mode, h.mix, h.level, h.masterCue);
+    this._set(this.mstOut.gain, g.mst); this._set(this.cueOut.gain, g.cue);
+    this._set(this.splitCue.gain, g.splitCue); this._set(this.splitMst.gain, g.splitMst);
+  };
+  Mixer.prototype.setCue = function (i, on) { this.hp.cue[i] = !!on; this._set(this.ch[i].cueSend.gain, on ? 1 : 0); };
+  Mixer.prototype.setMasterCue = function (on) { this.hp.masterCue = !!on; this._updateOut(); };
+  Mixer.prototype.setHpMix = function (v) { this.hp.mix = v; this._updateOut(); };
+  Mixer.prototype.setHpLevel = function (v) { this.hp.level = v; this._updateOut(); };
+  Mixer.prototype.setOutMode = function (m) { this.hp.mode = m; this._updateOut(); };
+
   // state: { trim: [v, v], chan: [v, v], eq: [{low, mid, hi}, {…}], cfx: [x, x], xf: x, master: v }
   Mixer.prototype.apply = function (s) {
     for (var i = 0; i < 2; i++) {
@@ -128,6 +181,11 @@
     }
     this.setCrossfader(s.xf);
     this.setMaster(s.master);
+    if (s.hp) {
+      this.setCue(0, s.hp.cue[0]); this.setCue(1, s.hp.cue[1]);
+      this.hp.mode = s.hp.mode; this.hp.mix = s.hp.mix; this.hp.level = s.hp.level; this.hp.masterCue = s.hp.masterCue;
+      this._updateOut();
+    }
   };
 
   // Pico reciente (0..1) del canal i.
@@ -138,7 +196,7 @@
     return m;
   };
 
-  Mixer.curves = { eqDb: eqDb, cfxFreqs: cfxFreqs, trimGain: trimGain, channelGain: channelGain, crossfaderGains: crossfaderGains, masterGain: masterGain, ledCount: ledCount };
+  Mixer.curves = { eqDb: eqDb, cfxFreqs: cfxFreqs, trimGain: trimGain, channelGain: channelGain, crossfaderGains: crossfaderGains, masterGain: masterGain, ledCount: ledCount, hpMix: hpMix, hpLevel: hpLevel, outGains: outGains };
   if (typeof module !== 'undefined' && module.exports) module.exports = Mixer;
   else root.Mixer = Mixer;
 })(typeof window !== 'undefined' ? window : globalThis);

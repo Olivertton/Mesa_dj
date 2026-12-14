@@ -140,7 +140,21 @@ html, body {
 .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
 .modes .btn { width: 100%; } .modes .b { width: 100%; }
 .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.pad { aspect-ratio: 1.15 / 1; border-radius: 6px; background: #0f1014; border: 1px solid #343846; min-height: 20px; }
+.pad {
+  aspect-ratio: 1.15 / 1; border-radius: 6px; background: #0f1014; border: 1px solid #343846; min-height: 20px;
+  display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: pointer; --c: #888; overflow: hidden;
+}
+.pad .pl { font-size: calc(var(--fs) * .95); font-weight: 700; color: var(--dim); pointer-events: none; text-align: center; line-height: 1; padding: 0 2px; }
+.pad.set { background: color-mix(in srgb, var(--c) 38%, #0f1014); border-color: var(--c); }
+.pad.set .pl { color: #fff; }
+.pad.lit { background: var(--c); border-color: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); }
+.pad.lit .pl { color: #111; }
+.pad.down { transform: translateY(1px); filter: brightness(1.35); }
+.mode.sel .sub.on { color: var(--accent); }
+.outmode .b { height: clamp(22px, 4vh, 32px); min-height: 0; min-width: 0; padding: 0 8px; font-size: calc(var(--fs) * .95); }
+.outmode .sub { font-size: calc(var(--fs) * .8); }
+.hpcue .b.on { background: #2fb7ff; border-color: #2fb7ff; box-shadow: 0 0 10px rgba(47,183,255,.6); }
 
 .tempocol { display: flex; flex-direction: column; align-items: center; gap: 2px; height: clamp(120px, 24vh, 220px); }
 .tempocol .fader { flex: 1 1 auto; min-height: 0; }

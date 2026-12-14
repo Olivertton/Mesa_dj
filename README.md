@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 4
+# Mesa DJ · etapa 5
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -38,6 +38,17 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **◄ (½)** y **► (2×)** acortan y alargan el bucle activo.
   - Con el bucle activo, **OUT** o **4 BEAT** lo sueltan (EXIT) y **OUT** otra vez lo retoma (RELOOP). Saltar fuera del bucle con la vista general también lo cancela.
   - En la onda se ve sombreado en verde con su longitud en pulsos ("LOOP 4").
+- **Pads** (8 por deck; los botones de modo están encima, y con **SHIFT** se elige el modo secundario):
+  - **HOT CUE**: toca un pad vacío para fijar un hot cue en la posición actual (si suena, se ajusta al pulso). Con la pista sonando, tocarlo salta ahí. En pausa, mantenerlo pulsado suena desde ahí y al soltar vuelve (como CUE). **SHIFT + pad** lo borra. Cada hot cue sale con su color y su número en las ondas.
+  - **BEAT JUMP**: ◄1 ►1 ◄4 ►4 ◄8 ►8 ◄16 ►16 pulsos. Si hay un bucle activo, el bucle viaja con la pista.
+  - **BEAT LOOP** (SHIFT + BEAT JUMP): bucles de 1/4, 1/2, 1, 2, 4, 8, 16 y 32 pulsos. Otro tamaño con el bucle activo lo cambia manteniendo la entrada; el mismo pad otra vez lo suelta. El pad del bucle activo se enciende.
+  - **SAMPLER**: 8 huecos compartidos por los dos decks. Toca un pad vacío (＋) y elige un audio corto; tócalo otra vez para dispararlo (one-shot; si ya suena, reinicia). **SHIFT + pad**: para el sample y, si no suena, lo descarga. Va directo al master. Los samples viven solo en memoria: al recargar la página hay que volver a cargarlos.
+  - **PAD FX1/FX2, KEYBOARD y KEY SHIFT**: PAD FX llega con los efectos (etapa 6); KEYBOARD y KEY SHIFT no existen aquí porque no hay *key lock*.
+- **Auriculares** (la tablet tiene una sola salida de audio, así que se simula así; botón **SALIDA** en la pantalla central, pulsa para cambiar):
+  - **MASTER** (por defecto): solo se oye el master, como hasta ahora. CUE y MIX no se oyen.
+  - **AURIC.**: se oye lo que sonaría en los auriculares de la mesa: **MIX** reparte entre CUE (izquierda) y MASTER (derecha), con el centro al máximo en los dos, y **LEVEL** sube el volumen.
+  - **SPLIT**: truco de "cable divisor": oreja izquierda = solo el CUE, oreja derecha = solo el master (los dos en mono). Es lo mejor para practicar a oído la mezcla con una sola salida, porque oyes la pista que preparas en una oreja y lo que sale a la sala en la otra.
+  - **CUE** de cada canal: manda ese canal a los auriculares, después de EQ y CFX y antes del fader (puedes oírlo con el fader abajo). El **CUE del master** fuerza que el master suene en los auriculares aunque MIX esté hacia CUE.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
 Los controles **atenuados** están dibujados pero se activan en etapas posteriores.
@@ -47,15 +58,16 @@ Los controles **atenuados** están dibujados pero se activan en etapas posterior
 2. **Hecho:** deck 2, crossfader, faders de canal, trim, vúmetros, master level.
 3. **Hecho:** EQ de 3 bandas y CFX.
 4. **Hecho:** jogs (pitch bend y búsqueda), SYNC (+ SHIFT para el rango de tempo) y bucles.
-5. Pads (hot cues, beat jump, loops, sampler) y mezcla de auriculares.
-6. Beat FX y modo app instalable (funciona sin conexión).
+5. **Hecho:** pads (hot cues, beat jump, beat loop, sampler) y escucha por auriculares (CUE, MIX, LEVEL, salida SPLIT).
+6. Beat FX, PAD FX y modo app instalable (funciona sin conexión).
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
 |---|---|
 | `analyze.js` | Detección de BPM y de la rejilla de pulsos |
-| `engine.js` | Motor de audio de un deck: play, pausa, cue, tempo, seek |
-| `mixer.js` | Mezclador: trim, fader de canal, crossfader, master, limitador y vúmetro |
+| `engine.js` | Motor de audio de un deck: play, pausa, cue, tempo, seek, jog, SYNC, bucles, hot cues y beat jump |
+| `mixer.js` | Mezclador: trim, EQ, CFX, fader de canal, crossfader, master, enrutado de auriculares, limitador y vúmetro |
+| `sampler.js` | Sampler de 8 huecos |
 | `waveform.js` | Cálculo y dibujo de las ondas |
 | `controls.js` | Botón, knob y fader táctiles (multitáctil) |
 | `panel.js` | Maqueta del panel y la pantalla |
@@ -66,7 +78,8 @@ Los controles **atenuados** están dibujados pero se activan en etapas posterior
 - Sin *key lock*: al cambiar el tempo cambia también el tono, como en un vinilo.
 - La detección de BPM es una estimación; en pistas con ritmo poco marcado puede fallar. Usa ½ / ×2.
 - El audio por Bluetooth añade retardo: usa auriculares con cable.
-- Aún no hay escucha por auriculares: el botón CUE de cada canal y la mezcla CUE/MST se activan en la etapa 5.
+- Una tablet saca el audio por un solo dispositivo: los auriculares de la mesa real son una salida aparte, aquí se simulan con los modos AURIC. y SPLIT.
+- Los hot cues no se guardan: al cargar otra pista o recargar la página se pierden.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

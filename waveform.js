@@ -63,6 +63,12 @@
       ctx.fillStyle = deck.loopActive ? 'rgba(60,220,120,0.45)' : 'rgba(255,255,255,0.18)';
       ctx.fillRect(l0, 0, Math.max(2, l1 - l0), h);
     }
+    // hot cues
+    for (var hk = 0; hk < 8; hk++) {
+      if (deck.hotcues[hk] === null) continue;
+      ctx.fillStyle = root.Deck ? root.Deck.HOT_COLORS[hk] : '#fff';
+      ctx.fillRect(Math.floor(deck.hotcues[hk] / dur * w), 0, Math.max(2, z.dpr * 1.5), h);
+    }
     // punto cue
     ctx.fillStyle = '#ffb020';
     ctx.fillRect(Math.floor(deck.cuePoint / dur * w), 0, Math.max(1, z.dpr), h);
@@ -121,6 +127,20 @@
       }
     }
 
+    // hot cues: línea de color con su número
+    ctx.font = '700 ' + Math.round(10 * z.dpr) + 'px system-ui, sans-serif';
+    for (var hk = 0; hk < 8; hk++) {
+      var ht = deck.hotcues[hk];
+      if (ht === null) continue;
+      var hx = Math.round((ht - t0) / perPx);
+      if (hx < -20 || hx > w + 20) continue;
+      var hc = root.Deck.HOT_COLORS[hk];
+      ctx.fillStyle = hc;
+      ctx.fillRect(hx, 0, Math.max(2, z.dpr * 2), h);
+      ctx.fillRect(hx, 0, Math.round(14 * z.dpr), Math.round(13 * z.dpr));
+      ctx.fillStyle = '#111';
+      ctx.fillText(String(hk + 1), hx + Math.round(3 * z.dpr), Math.round(10.5 * z.dpr));
+    }
     // punto cue
     var cx = (deck.cuePoint - t0) / perPx;
     if (cx >= 0 && cx <= w) {

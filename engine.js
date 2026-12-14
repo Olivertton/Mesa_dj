@@ -31,10 +31,13 @@
     this.loopEnd = null;
     this.loopActive = false;
     this._grainT = -1;
+    this.hotcues = [null, null, null, null, null, null, null, null]; // 8 hot cues (s de pista)
+    this._returnPos = 0;      // adónde vuelve la pista al soltar CUE o un hot cue en vista previa
   }
 
   Deck.TEMPO_RANGE = TEMPO_RANGE;
   Deck.RANGES = [0.06, 0.08, 0.10, 0.16]; // rangos del fader de tempo
+  Deck.HOT_COLORS = ['#ff4b4b', '#ff9a1f', '#ffd23d', '#35d07f', '#2fd0d0', '#3da9ff', '#a06bff', '#ff4fa3'];
 
   Deck.prototype.init = function (ctx, destination) {
     this.ctx = ctx;
@@ -117,6 +120,7 @@
     this.syncTo = null;
     this.loopStart = this.loopEnd = null;
     this.loopActive = false;
+    this.hotcues = [null, null, null, null, null, null, null, null];
   };
 
   Deck.prototype.play = function () {
@@ -176,6 +180,7 @@
       this.pos = this.cuePoint;
     } else if (Math.abs(this.pos - this.cuePoint) < 0.02) {
       this.cuePreview = true;
+      this._returnPos = this.cuePoint;
       this._startSource(this.cuePoint);
     } else {
       this.cuePoint = this.pos;
@@ -187,7 +192,7 @@
     this.cuePreview = false;
     this._stopSource();
     this.playing = false;
-    this.pos = this.cuePoint;
+    this.pos = this._returnPos;
   };
 
   /* ---------- etapa 4: jog, SYNC y bucles ---------- */
@@ -324,6 +329,68 @@
 
   Deck.prototype.loopBeats = function () {
     return this.loopEnd !== null && this.bpm ? (this.loopEnd - this.loopStart) / (60 / this.bpm) : 0;
+  };
+
+  /* ---------- etapa 5: hot cues, beat jump y beat loop ---------- */
+
+  /* Hot cue i (0 a 7): si está vacío, lo fija en la posición actual (ajustado al pulso si suena y hay rejilla)
+   * y devuelve 'set'. Si ya existe, salta a él y devuelve 'jump': sonando, la pista sigue desde ahí; en pausa,
+   * suena mientras se mantiene pulsado y al soltar (hotCueUp) vuelve al hot cue, como un CDJ. */
+  Deck.prototype.hotCuePress = function (i) {
+    if (!this.buffer) return null;
+    if (this.hotcues[i] === null) {
+      var p = this.position();
+      if (this.playing && this.bpm) p = Math.min(this.beatSnap(p), this.buffer.duration - 0.01);
+      this.hotcues[i] = p;
+      return 'set';
+    }
+    var t = this.hotcues[i];
+    if (this.playing) { this.seek(t); }
+    else {
+      this.pos = t;
+      this.cuePreview = true;
+      this._returnPos = t;
+      this._startSource(t);
+    }
+    return 'jump';
+  };
+
+  Deck.prototype.hotCueUp = function () { this.cueUp(); };
+
+  Deck.prototype.hotCueDelete = function (i) { this.hotcues[i] = null; };
+
+  /* Salta `beats` pulsos (negativo = atrás). Con un bucle activo, el bucle se desplaza con la pista. */
+  Deck.prototype.beatJump = function (beats) {
+    if (!this.buffer) return;
+    var dist = beats * 60 / (this.bpm || 120), dur = this.buffer.duration;
+    var from = this.position();
+    var to = Math.max(0, Math.min(dur - 0.01, from + dist));
+    if (this.loopActive) {
+      var d = to - from;
+      if (this.loopStart + d < 0 || this.loopEnd + d > dur) return;     // el bucle se saldría de la pista
+      this.loopStart += d; this.loopEnd += d;
+    }
+    if (this.playing) this._startSource(to); else this.pos = to;
+  };
+
+  /* Bucle de `beats` pulsos (puede ser 1/4, 1/2…). Pulsar el mismo tamaño con el bucle activo lo suelta;
+   * pulsar otro tamaño con el bucle activo lo cambia manteniendo la entrada. */
+  Deck.prototype.beatLoop = function (beats) {
+    if (!this.buffer) return;
+    var len = beats * 60 / (this.bpm || 120), dur = this.buffer.duration;
+    if (this.loopActive) {
+      if (Math.abs((this.loopEnd - this.loopStart) - len) < 0.001) { this.exitLoop(); return; }
+      if (this.loopStart + len > dur) return;
+      var p = this.playing ? this.position() : null;
+      this.loopEnd = this.loopStart + len;
+      this._applyLoop(p);
+      return;
+    }
+    var start = this.beatSnap(this.position());
+    if (start + len > dur) return;
+    this.loopStart = start; this.loopEnd = start + len;
+    this.loopActive = true;
+    this._applyLoop();
   };
 
   var api = Deck;
