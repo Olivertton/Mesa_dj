@@ -174,8 +174,15 @@
     return buf;
   }
 
+  // Sonidos sueltos para los juegos de la Escuela
+  function drums(sr, seed) {
+    var R = rng(seed || 3);
+    return { kick: makeKick(sr, R), hat: makeNoise(sr, R, 0.05, 90, 7000), ohat: makeNoise(sr, R, 0.14, 28, 6000),
+             clap: makeClap(sr, R), ride: makeRide(sr, R), crash: makeNoise(sr, R, 1.6, 2.4, 2500) };
+  }
+
   var NAMES = ['Hierro', 'Martillo', 'Fábrica', 'Turbina', 'Pistón', 'Voltio', 'Hormigón', 'Granito', 'Taladro', 'Acero', 'Remache', 'Caldera'];
-  var api = { generate: generate, toWav: toWav, NAMES: NAMES };
+  var api = { generate: generate, toWav: toWav, drums: drums, NAMES: NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Gen = api;
 })(typeof window !== 'undefined' ? window : globalThis);

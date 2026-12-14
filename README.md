@@ -87,7 +87,12 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
     - **Nivel 2 · Cuadrar a oído**: *Iguala el tempo a oído* (sin SYNC: fader de tempo y jog) · *Corrige con el jog* (la app descuadra las pistas y tú las devuelves; ves el desfase en ms en directo) · *Entra en el 1 sin SYNC* (todo junto, 8 compases cuadrado).
     - **Nivel 3 · Transiciones**: *Mezcla larga* · *Cruce de graves* · *Salida con eco*.
     - **Nivel 4 · Recursos creativos**: *Alarga con un bucle* (bucle de 8 pulsos en el outro para darte tiempo) · *Salida con filtro* (barrido de CFX paso-alto).
-    - Tu mejor resultado de cada lección se guarda en la tablet y se ve en la lista (✓ = todo en verde).
+    - Tu mejor resultado de cada lección se guarda en la tablet y vale **1 a 3 estrellas** (3 = todo en verde). Las estrellas suben tu **rango**: Aprendiz → Warm-up → Residente → Peak time → Headliner.
+  - **Juegos de oído** (partidas de 1–2 minutos; la dificultad se ajusta a cómo lo hagas y las rachas de aciertos suman más):
+    - *¿Quién va delante?*: dos bombos desfasados (el agudo es el deck 2); ¿va delante o detrás? El desfase baja hasta pocos milisegundos.
+    - *¿Más rápido o más lento?*: el deck 2 va a otro tempo; ¿más rápido o más lento? La diferencia baja hasta décimas de BPM.
+    - *Atrapa el 1*: frases de 8 compases; pulsa ¡EL 1! en el inicio de cada frase nueva, de oído.
+  - **Tus récords**: tu mejor marca en cada juego, en el cuadre de bombos de las lecciones y en la entrada en el 1, con una gráfica de las últimas partidas para ver si mejoras (toca un punto para ver su valor).
   - **Resultado** al terminar (según la lección): frases contadas, si usaste SYNC, cuánto tardaste en cuadrar con el jog, si entraste en el 1 de la frase, el cuadre de los bombos en ms, el tiempo con los dos graves a la vez, si cruzaste los graves en el 1, cuántos compases duró la subida y la mezcla, y si encendiste el eco en el último compás. Con un consejo en lo que salió en rojo.
 - **PAD XY** (botón en la pantalla central; **extra, la FLX4 no lo tiene**: es del estilo de algunos programas como djay): mientras tienes el dedo en el pad suena el Beat FX elegido con ▼▲; hacia la derecha más pulsos de tiempo, hacia arriba más cantidad. Al soltar, todo vuelve a como estaba en los controles de Beat FX.
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
@@ -107,6 +112,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 9. **Hecho:** Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas con puntuación.
 10. **Hecho:** SMART CFX, SMART FADER, IN/OUT ADJ y puntos de memoria; modo ayuda, valores al mover, vibración, menú, colores de deck y botones más cómodos.
 11. **Hecho:** Escuela por niveles: 11 lecciones de fundamentos a recursos creativos, con medidas en directo y progreso guardado.
+12. **Hecho:** juegos de oído, estrellas y rangos, récords con gráfica de evolución.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -119,6 +125,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 | `library.js` | Biblioteca guardada en el dispositivo (IndexedDB) |
 | `libui.js` | Gestor de la biblioteca y lista de BROWSE |
 | `gen.js` | Generador de pistas de práctica de hard techno |
+| `games.js` | Juegos de oído, récords y gráfica de evolución |
 | `school.js` | Escuela: lecciones guiadas y puntuación |
 | `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
 | `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |

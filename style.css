@@ -364,3 +364,34 @@ body.helpmode .help-sel { outline: 2px solid var(--accent) !important; }
 .coach-tap { flex: 0 0 auto; background: var(--accent); color: #111; border: 0; border-radius: 8px; font: inherit; font-weight: 800; padding: 6px 18px; font-size: clamp(11px, 2.2vh, 17px); touch-action: none; }
 .coach-tap[hidden] { display: none; }
 .coach-tap:active { transform: translateY(1px); filter: brightness(1.2); }
+
+/* juegos, estrellas y récords */
+.sc-col { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
+.sc-col > .sc-card { flex: 0 0 auto; overflow: visible; }
+.sc-rank { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.sc-rank b { color: var(--accent); }
+.sc-rank span { color: var(--dim); }
+.sc-bar { flex: 1 1 100%; height: 6px; background: #ffffff14; border-radius: 3px; overflow: hidden; }
+.sc-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.sc-score { letter-spacing: 1px; }
+.rec-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
+.rec-row { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 2px 0; }
+.rec-row span { color: var(--dim); }
+.rec-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.rec-tab { background: var(--ctl); color: var(--txt); border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: .85em; padding: 2px 10px; }
+.rec-tab.on { border-color: var(--accent); color: var(--accent); }
+.rec-chart { width: 100%; height: 140px; display: block; touch-action: none; }
+.rec-note { color: var(--dim); }
+.libmgr.game { align-items: center; text-align: center; }
+.libmgr.game .lm-head { width: 100%; }
+.g-info { color: var(--dim); max-width: 760px; margin: 4px 0; }
+.g-feed { min-height: 2.4em; font-size: clamp(14px, 3vh, 24px); font-weight: 700; }
+.g-feed.good { color: #35d07f; } .g-feed.bad { color: #ff6b6b; }
+.g-btns { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.g-btn {
+  min-width: clamp(140px, 26vw, 300px); min-height: clamp(70px, 22vh, 180px); border-radius: 16px; border: 2px solid var(--accent);
+  background: #2a1d0e; color: #fff; font: inherit; font-weight: 800; font-size: clamp(18px, 4vh, 32px); touch-action: none;
+}
+.g-btn:active { background: var(--accent); color: #111; transform: translateY(2px); }
+.g-end { display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: clamp(12px, 2.3vh, 18px); }
+.g-end .g-rec { color: var(--accent); font-weight: 800; }

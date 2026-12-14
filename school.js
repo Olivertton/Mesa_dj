@@ -387,6 +387,10 @@
     if (!rows.length) r(true, 'Lección completada', 'todos los pasos', '');
     var good = rows.filter(function (x) { return x[0]; }).length;
     saveProg(L.id, good, rows.length);
+    if (root.Games) {
+      if (s.drift.length > 20) root.Games.log('drift', s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, true);
+      if (s.entry != null) root.Games.log('entry', Math.abs(s.entry), true);
+    }
     stop();
     showResults(L, rows);
     renderLessons();
@@ -419,7 +423,8 @@
     D.loadBoth = row2.appendChild(el('button', 'lm-btn', 'Cargarlas en los decks'));
     D.loadBoth.disabled = true;
     gen.appendChild(row2);
-    body.appendChild(gen);
+    var leftCol = body.appendChild(el('div', 'sc-col'));
+    leftCol.appendChild(gen);
     gbtn.addEventListener('click', function () { generatePair(gbtn); });
     D.loadBoth.addEventListener('click', function () {
       if (!D.lastIds) return;
@@ -429,6 +434,7 @@
 
     var les = el('div', 'sc-card');
     les.appendChild(el('h3', '', 'Lecciones'));
+    D.rank = les.appendChild(el('div', 'sc-rank'));
     les.appendChild(el('p', '', 'Por niveles, de lo básico a lo creativo. Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Tu mejor resultado se guarda.'));
     D.lessonList = les.appendChild(el('div', 'sc-list'));
     renderLessons();
@@ -437,6 +443,7 @@
     body.appendChild(les);
     m.appendChild(body);
     document.body.appendChild(m);
+    if (root.Games) root.Games.init(A, leftCol);
 
     // caja del entrenador, sobre la pantalla central
     var c = D.coach = el('div', 'coach'); c.hidden = true;
@@ -466,20 +473,32 @@
     quit.addEventListener('click', stop);
   }
 
+  function stars(p) { return !p ? 0 : p.good === p.total ? 3 : p.good / Math.max(1, p.total) >= 0.6 ? 2 : 1; }
+  var RANKS = [[0, 'Aprendiz'], [6, 'Warm-up'], [14, 'Residente'], [22, 'Peak time'], [30, 'Headliner']];
   function renderLessons() {
     var box = D.lessonList, prog = loadProg();
     box.textContent = '';
+    var tot = 0, max = LESSONS.length * 3;
+    LESSONS.forEach(function (L) { tot += stars(prog[L.id]); });
+    var ri = 0;
+    for (var q = 0; q < RANKS.length; q++) if (tot >= RANKS[q][0]) ri = q;
+    var next = RANKS[ri + 1];
+    D.rank.textContent = '';
+    D.rank.appendChild(el('b', '', 'Rango: ' + RANKS[ri][1]));
+    D.rank.appendChild(el('span', '', ' · ' + tot + '/' + max + ' ★' + (next ? ' · faltan ' + (next[0] - tot) + ' ★ para ' + next[1] : ' · ¡rango máximo!')));
+    var bar = D.rank.appendChild(el('div', 'sc-bar')), fill = bar.appendChild(el('i', ''));
+    fill.style.width = (next ? (tot - RANKS[ri][0]) / (next[0] - RANKS[ri][0]) * 100 : 100) + '%';
     LEVELS.forEach(function (name, lv) {
       var ls = LESSONS.filter(function (L) { return L.level === lv; });
-      var doneN = ls.filter(function (L) { return prog[L.id] && prog[L.id].good === prog[L.id].total; }).length;
+      var doneN = ls.reduce(function (n, L) { return n + stars(prog[L.id]); }, 0);
       var h = box.appendChild(el('div', 'sc-level'));
       h.appendChild(el('b', '', name));
-      h.appendChild(el('span', '', doneN + '/' + ls.length + ' superadas'));
+      h.appendChild(el('span', '', doneN + '/' + ls.length * 3 + ' ★'));
       ls.forEach(function (L) {
         var it = el('div', 'sc-lesson'), p = prog[L.id];
         var tx = el('div', '');
         var tl = tx.appendChild(el('b', '', L.title));
-        if (p) tl.appendChild(el('span', 'sc-score ' + (p.good === p.total ? 'good' : 'mid'), (p.good === p.total ? ' ✓ ' : ' ') + p.good + '/' + p.total));
+        if (p) tl.appendChild(el('span', 'sc-score ' + (p.good === p.total ? 'good' : 'mid'), ' ' + '★★★'.slice(0, stars(p)) + '☆☆☆'.slice(0, 3 - stars(p))));
         tx.appendChild(el('p', '', L.desc));
         it.appendChild(tx);
         var go = it.appendChild(el('button', 'lm-btn acc', p ? 'Repetir' : 'Empezar'));
@@ -547,7 +566,7 @@
 
   root.School = {
     init: function (api, screenRoot, smid) { A = api; build(screenRoot, smid); },
-    open: function () { D.mgr.hidden = false; },
+    open: function () { D.mgr.hidden = false; if (root.Games) root.Games.refresh(); },
     tick: tick,
     active: function () { return !!cur; },
     _lessons: LESSONS, _levels: LEVELS,

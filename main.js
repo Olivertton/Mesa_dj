@@ -731,7 +731,7 @@
 
   // ---- etapa 9: Escuela -----------------------------------------------------
   School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
-                loadFromLibrary: loadFromLibrary, vu: function (i) { return vuShown[i]; } }, document.getElementById('screen'), refs.smid);
+                loadFromLibrary: loadFromLibrary, audio: audio, vu: function (i) { return vuShown[i]; } }, document.getElementById('screen'), refs.smid);
   refs.schoolBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
 
   // ---- etapa 8: pad XY (extra, no existe en la FLX4) ----------------------
