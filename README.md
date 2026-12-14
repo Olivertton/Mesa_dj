@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 9
+# Mesa DJ · etapa 10
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -10,6 +10,9 @@ Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 de
 También funciona abriendo `index.html` directamente desde el almacenamiento del dispositivo (no usa módulos ni red).
 
 ## Cómo se usa
+- **¿Dudas con un control?** MENÚ → **? AYUDA** y toca cualquier control: te dice qué hace (sin accionarlo). "Salir de la ayuda" para volver.
+- **MENÚ** (pantalla central): BIBLIOTECA, ESCUELA, PAD XY, AYUDA y VIBRACIÓN (sí/no, se recuerda). SALIDA se queda siempre a la vista.
+- Al mover un knob o un fader aparece su valor un momento (p. ej. "LOW −12.0 dB", "Tempo +2.40 %").
 - **LOAD** (centro, uno por deck): elige un archivo de audio de la tablet. No se sube a ningún sitio.
 - **PLAY/PAUSE** y **CUE** (estilo Pioneer):
   - Sonando, CUE vuelve al punto cue y pausa.
@@ -21,6 +24,8 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
 - **Mezclador** (etapa 2):
   - **TRIM**: el centro es 0 dB; a la izquierda baja hasta silencio y a la derecha sube hasta +9 dB. Doble toque = centro.
   - **EQ (HI / MID / LOW)**: el centro es 0 dB; a la izquierda baja hasta –26 dB y a la derecha sube hasta +6 dB, como los rótulos del panel. Los cortes son de unos 250 Hz (graves) y 2,5 kHz (agudos), con los medios en medio. Con LOW al mínimo y HI/MID al centro practicas el *bass swap*.
+  - **SMART CFX**: encendido, el knob CFX añade un efecto a su filtro: SPACE (reverb), DUB ECHO o NOISE (ruido). SHIFT + SMART CFX elige cuál.
+  - **SMART FADER**: el crossfader lleva el tempo de un deck al otro y cruza los graves en el centro, él solo. Es una ayuda para empezar (en la mesa real es una función de rekordbox): practica también sin él.
   - **CFX**: filtro por canal. A la izquierda cierra un paso-bajo (suena "apagado", hasta ~200 Hz); a la derecha cierra un paso-alto (se quedan solo los agudos, hasta ~8 kHz); en el centro no hace nada.
   - Los knobs de TRIM, EQ y CFX tienen un **tope magnético en el centro** para encontrarlo al tacto, y el doble toque los devuelve ahí.
   - **Fader de canal**: arriba es el máximo. A mitad de recorrido son unos –12 dB.
@@ -38,6 +43,8 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **4 BEAT** crea al instante un bucle de 4 pulsos desde donde estés.
   - **◄ (½)** y **► (2×)** acortan y alargan el bucle activo.
   - Con el bucle activo, **OUT** o **4 BEAT** lo sueltan (EXIT) y **OUT** otra vez lo retoma (RELOOP). Saltar fuera del bucle con la vista general también lo cancela.
+  - **IN ADJ / OUT ADJ** (SHIFT + IN / SHIFT + OUT): el botón parpadea y el jog mueve la entrada o la salida del bucle con precisión; pulsa IN u OUT otra vez para terminar.
+- **Puntos de memoria** (CUE/LOOP CALL): **SHIFT + ► (MEMORY)** guarda el bucle activo o el punto cue; sin bucle activo, **◄ / ►** saltan a la memoria anterior o siguiente (un bucle queda preparado: OUT lo arranca); **SHIFT + ◄ (DEL)** borra la memoria en la que estás. Se ven como triángulos rojos en la onda y se guardan en la biblioteca.
   - En la onda se ve sombreado en verde con su longitud en pulsos ("LOOP 4").
 - **Pads** (8 por deck; los botones de modo están encima, y con **SHIFT** se elige el modo secundario):
   - **HOT CUE**: toca un pad vacío para fijar un hot cue en la posición actual (si suena, se ajusta al pulso). Con la pista sonando, tocarlo salta ahí. En pausa, mantenerlo pulsado suena desde ahí y al soltar vuelve (como CUE). **SHIFT + pad** lo borra. Cada hot cue sale con su color y su número en las ondas.
@@ -81,7 +88,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
-Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
+El único control **atenuado** es MIC LEVEL (micrófono) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
 
 ## Hoja de ruta
 1. **Hecho:** panel completo, cargar, play, cue, tempo, BPM, waveform y rejilla de pulsos.
@@ -93,6 +100,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 7. **Hecho:** biblioteca local (importar, etiquetas, filtros, BPM, el "1" y hot cues guardados), BROWSE + LOAD y onda por colores.
 8. **Hecho:** scratch real en el plato (también hacia atrás), pitch bend en el anillo, contador de frases, copia de seguridad de los datos, modo caché y pad XY (extra).
 9. **Hecho:** Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas con puntuación.
+10. **Hecho:** SMART CFX, SMART FADER, IN/OUT ADJ y puntos de memoria; modo ayuda, valores al mover, vibración, menú, colores de deck y botones más cómodos.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -109,6 +117,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 | `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
 | `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |
 | `waveform.js` | Cálculo y dibujo de las ondas |
+| `help.js` | Textos del modo ayuda |
 | `controls.js` | Botón, knob y fader táctiles (multitáctil) |
 | `panel.js` | Maqueta del panel y la pantalla |
 | `main.js` | Une todo: carga de archivos y bucle de dibujo |
@@ -121,7 +130,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 - Una tablet saca el audio por un solo dispositivo: los auriculares de la mesa real son una salida aparte, aquí se simulan con los modos AURIC. y SPLIT.
 - Los efectos con oscilación (FLANGER, FILTER, TRANS) siguen el tempo pero no arrancan alineados con el compás; el eco sí cae a pulso.
 - La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
-- Los hot cues y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
+- Los hot cues, memorias y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
 - La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra la música guardada. Exporta los datos de vez en cuando para no perder tu trabajo.
 - Las pistas generadas son sintetizadas por la app: contundentes y con frases claras para practicar, pero no suenan a un tema producido en estudio.
 - El scratch reproduce hacia atrás de verdad, pero la respuesta depende de la pantalla táctil y de la latencia de audio de la tablet: no es igual que un plato físico.

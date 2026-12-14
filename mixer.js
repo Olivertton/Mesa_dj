@@ -110,6 +110,11 @@
     this.outSum.connect(this.limiter);
     this.limiter.connect(ctx.destination);
     this.hp = { mode: 0, mix: 0.5, level: 0.5, masterCue: false, cue: [false, false] };
+    this.eqv = [{ low: 0.5, mid: 0.5, hi: 0.5 }, { low: 0.5, mid: 0.5, hi: 0.5 }];
+    this.smartLow = [0, 0];      // recorte extra de graves del SMART FADER (dB)
+    this.smartCfx = 0;           // 0 = CFX normal (solo filtro); 1 SPACE, 2 DUB ECHO, 3 NOISE
+    this.cfxv = [0, 0];
+    this._noise = null;
 
     this.ch = [0, 1].map(function () {
       var c = {
@@ -128,6 +133,20 @@
       // trim → EQ (graves, medios, agudos) → CFX (paso-bajo, paso-alto) → fader de canal
       c.trim.connect(c.low); c.low.connect(c.mid); c.mid.connect(c.hi);
       c.hi.connect(c.lp); c.lp.connect(c.hp); c.hp.connect(c.fader);
+      // SMART CFX: envío desde el filtro a un efecto que vuelve antes del fader
+      c.sSpace = ctx.createGain(); c.sSpace.gain.value = 0;
+      c.sEcho = ctx.createGain(); c.sEcho.gain.value = 0;
+      c.sNoise = ctx.createGain(); c.sNoise.gain.value = 0;
+      c.hp.connect(c.sSpace); c.hp.connect(c.sEcho);
+      c.conv = ctx.createConvolver();
+      if (root.BeatFx) c.conv.buffer = root.BeatFx.impulse(ctx, 2.2);
+      c.sSpace.connect(c.conv); c.conv.connect(c.fader);
+      c.dly = ctx.createDelay(2); c.dly.delayTime.value = 0.33;
+      c.dfb = ctx.createGain(); c.dfb.gain.value = 0.55;
+      c.dlp = ctx.createBiquadFilter(); c.dlp.type = 'lowpass'; c.dlp.frequency.value = 1800;
+      c.sEcho.connect(c.dly); c.dly.connect(c.dlp); c.dlp.connect(c.dfb); c.dfb.connect(c.dly); c.dlp.connect(c.fader);
+      c.nbp = ctx.createBiquadFilter(); c.nbp.type = 'bandpass'; c.nbp.Q.value = 1.2;
+      c.sNoise.connect(c.nbp); c.nbp.connect(c.fader);
       // Beat FX: después del fader de canal y antes del crossfader
       if (root.BeatFx) { c.fx = new root.BeatFx(ctx); c.fx.connect(c.fader, c.xf); }
       else c.fader.connect(c.xf);
@@ -147,9 +166,37 @@
   Mixer.prototype.input = function (i) { return this.ch[i].trim; };
   Mixer.prototype.setTrim = function (i, v) { this._set(this.ch[i].trim.gain, trimGain(v)); };
   Mixer.prototype.setChannel = function (i, v) { this._set(this.ch[i].fader.gain, channelGain(v)); };
-  Mixer.prototype.setEq = function (i, band, v) { this._set(this.ch[i][band].gain, eqDb(v)); }; // band: 'low' | 'mid' | 'hi'
+  Mixer.prototype.setEq = function (i, band, v) { // band: 'low' | 'mid' | 'hi'
+    this.eqv[i][band] = v;
+    this._set(this.ch[i][band].gain, eqDb(v) + (band === 'low' ? this.smartLow[i] : 0));
+  };
+  Mixer.prototype.setSmartLow = function (i, db) {
+    if (Math.abs(db - this.smartLow[i]) < 0.05) return;
+    this.smartLow[i] = db;
+    this.setEq(i, 'low', this.eqv[i].low);
+  };
+
+  // Ruido blanco en bucle (fuente compartida) para SMART CFX NOISE; solo se crea cuando hace falta.
+  Mixer.prototype._noiseSrc = function () {
+    if (this._noise) return;
+    var ctx = this.ctx, n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    var s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.start();
+    this.ch.forEach(function (c) { s.connect(c.sNoise); });
+    this._noise = s;
+  };
+  Mixer.prototype._smart = function (i) {
+    var c = this.ch[i], x = this.cfxv[i], a = Math.abs(x), m = this.smartCfx;
+    this._set(c.sSpace.gain, m === 1 ? 1.3 * a : 0);
+    this._set(c.sEcho.gain, m === 2 ? 0.9 * a : 0);
+    this._set(c.sNoise.gain, m === 3 ? 0.22 * a : 0);
+    if (m === 3) { this._noiseSrc(); this._set(c.nbp.frequency, x < 0 ? 1200 * Math.pow(0.15, a) : 1500 * Math.pow(8, a)); }
+  };
+  Mixer.prototype.setSmartCfx = function (mode) { this.smartCfx = mode; this._smart(0); this._smart(1); };
   Mixer.prototype.setCfx = function (i, x) {
     var f = cfxFreqs(x), c = this.ch[i];
+    this.cfxv[i] = x;
+    if (this.smartCfx) this._smart(i);
     this._set(c.lp.frequency, f.lp);
     this._set(c.hp.frequency, f.hp);
   };

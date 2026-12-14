@@ -3,6 +3,19 @@
 (function (root) {
   'use strict';
   var UI = root.UI, el = UI.el;
+  // Textos de los valores que aparecen al mover knobs y faders
+  function dbTxt(db) { return (db > 0.05 ? '+' : db < -0.05 ? '−' : '') + Math.abs(db).toFixed(1) + ' dB'; }
+  function pct(v) { return Math.round(v * 100) + ' %'; }
+  var C = root.Mixer.curves, F = {
+    trim: function (v) { var g = C.trimGain(v); return 'TRIM ' + (g === 0 ? '−∞' : dbTxt(20 * Math.log(g) / Math.LN10)); },
+    eq: function (b) { return function (v) { return b + ' ' + dbTxt(C.eqDb(v)); }; },
+    cfx: function (x) { return Math.abs(x) < 0.005 ? 'CFX centro' : 'CFX ' + (x < 0 ? 'paso-bajo ' : 'paso-alto ') + pct(Math.abs(x)); },
+    chan: function (n) { return function (v) { return 'Canal ' + n + ' · ' + pct(v); }; },
+    xf: function (x) { return Math.abs(x) < 0.005 ? 'Crossfader al centro' : (x < 0 ? '◄ hacia el deck 1 · ' : '► hacia el deck 2 · ') + pct(Math.abs(x)); },
+    tempo: function (v) { return 'Tempo ' + (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(2) + ' %'; },
+    hpmix: function (v) { var m = C.hpMix(v); return 'CUE ' + pct(m.cue) + ' · MST ' + pct(m.mst); },
+    pctOf: function (label) { return function (v) { return label + ' ' + pct(v); }; }
+  };
 
   function screenDeck(n) {
     var s = el('section', 'dscreen d' + n);
@@ -10,7 +23,7 @@
       '<div class="dhead">' +
         '<span class="dnum">' + n + '</span>' +
         '<span class="dtitle">Sin pista · pulsa LOAD</span>' +
-        '<span class="dbpm"><b class="bpmv">--.-</b><small>BPM</small></span>' +
+        '<span class="dbpm" data-help="screen"><b class="bpmv">--.-</b><small>BPM</small></span>' +
         '<span class="dtempo">+0.0%</span>' +
         '<span class="dtime">0:00.0</span>' +
         '<span class="dremain">-0:00</span>' +
@@ -35,8 +48,8 @@
     d.bLoop4 = UI.button({ label: '4 BEAT', sub: 'ACTIVE', cls: 'round' });
     top.appendChild(d.bIn.el); top.appendChild(d.bOut.el); top.appendChild(d.bLoop4.el);
     var call = el('div', 'callgrp');
-    d.bHalf = UI.button({ label: '◄', sub: '1/2X · DEL', cls: 'small' });
-    d.bDouble = UI.button({ label: '►', sub: '2X · MEMORY', cls: 'small' });
+    d.bHalf = UI.button({ label: '◄', sub: '1/2X · DEL', cls: 'small', help: 'callL' });
+    d.bDouble = UI.button({ label: '►', sub: '2X · MEMORY', cls: 'small', help: 'callR' });
     call.appendChild(d.bHalf.el);
     call.appendChild(el('span', 'calltxt', 'CUE/LOOP CALL'));
     call.appendChild(d.bDouble.el);
@@ -48,6 +61,7 @@
     // jog
     var jw = el('div', 'jogwrap');
     var jog = el('div', 'jog');
+    jog.setAttribute('data-help', 'jog');
     var ring = el('div', 'jring'), plat = el('div', 'jplat'), mark = el('i', 'jmark');
     plat.appendChild(mark);
     plat.appendChild(el('span', 'jlogo', 'DDJ-FLX4'));
@@ -78,6 +92,7 @@
     });
     padsArea.appendChild(modes);
     var pads = el('div', 'pads');
+    pads.setAttribute('data-help', 'pads');
     d.pads = [];
     for (var i = 0; i < 8; i++) {
       var pad = el('div', 'pad p' + i), pl = el('span', 'pl');
@@ -91,7 +106,7 @@
 
     var tempoCol = el('div', 'tempocol');
     d.tempo = UI.fader({
-      orient: 'v', min: -tempoRange(), max: tempoRange(), def: 0, topIsMin: true, snap: 0.003, cls: 'tempo',
+      orient: 'v', min: -tempoRange(), max: tempoRange(), def: 0, topIsMin: true, snap: 0.003, cls: 'tempo', help: 'tempo', fmt: F.tempo,
       onChange: function (v) { if (refs.onTempo) refs.onTempo(n - 1, v); }
     });
     tempoCol.appendChild(el('span', 'tmark', '–'));
@@ -114,30 +129,30 @@
     var c = el('div', 'chan c' + n);
     var knobs = el('div', 'cknobs');
     knobs.appendChild(UI.knob({
-      label: 'TRIM', min: 0, max: 1, def: 0.5, snap: 0.03,
+      label: 'TRIM', min: 0, max: 1, def: 0.5, snap: 0.03, fmt: F.trim,
       onChange: function (v) { if (refs.onTrim) refs.onTrim(n - 1, v); }
     }).el);
     refs.eqKnobs[n - 1] = {};
     [['HI', 'hi'], ['MID', 'mid'], ['LOW', 'low']].forEach(function (b) {
       var k = UI.knob({
-        label: b[0], min: 0, max: 1, def: 0.5, snap: 0.03,
+        label: b[0], min: 0, max: 1, def: 0.5, snap: 0.03, fmt: F.eq(b[0]),
         onChange: function (v) { if (refs.onEq) refs.onEq(n - 1, b[1], v); }
       });
       refs.eqKnobs[n - 1][b[1]] = k.el;
       knobs.appendChild(k.el);
     });
     knobs.appendChild(UI.knob({
-      label: 'CFX', sub: 'LOW · HI', min: -1, max: 1, def: 0, snap: 0.03,
+      label: 'CFX', sub: 'LOW · HI', min: -1, max: 1, def: 0, snap: 0.03, fmt: F.cfx,
       onChange: function (v) { if (refs.onCfx) refs.onCfx(n - 1, v); }
     }).el);
     c.appendChild(knobs);
     var low = el('div', 'clow');
-    var cueB = UI.button({ label: 'CUE', cls: 'hpcue' });
+    var cueB = UI.button({ label: 'CUE', cls: 'hpcue', help: 'chCue' });
     refs.cueBtns[n - 1] = cueB;
     low.appendChild(cueB.el);
     low.appendChild(el('span', 'cnum', String(n)));
     var cf = UI.fader({
-      orient: 'v', min: 0, max: 1, def: 1, value: 1, cls: 'chfader',
+      orient: 'v', min: 0, max: 1, def: 1, value: 1, cls: 'chfader', help: 'chfader', fmt: F.chan(n),
       onChange: function (v) { if (refs.onChannel) refs.onChannel(n - 1, v); }
     });
     refs.chanFaders[n - 1] = cf.el;
@@ -158,6 +173,7 @@
     var bw = el('div', 'ctl knob browse'), bd = el('div', 'kdial'), bi = el('i', 'kind');
     bd.appendChild(bi); bw.appendChild(bd); bw.appendChild(el('span', 'sub', 'BROWSE'));
     refs.browseDial = bd; refs.browseInd = bi;
+    bw.setAttribute('data-help', 'browse');
     top.appendChild(bw);
     top.appendChild(refs.load2.el);
     m.appendChild(top);
@@ -167,16 +183,18 @@
     // columna izquierda: micro, smart cfx, auriculares
     var left = el('div', 'mcol mleft');
     left.appendChild(UI.knob({ label: 'MIC LEVEL', min: 0, max: 1, def: 0.5, cls: 'na', pending: true }).el);
-    left.appendChild(UI.button({ label: 'SMART CFX', sub: 'FX SELECT', cls: 'round na', pending: true }).el);
+    refs.smartCfx = UI.button({ label: 'SMART CFX', sub: 'FX SELECT', cls: 'round smart' });
+    left.appendChild(refs.smartCfx.el);
     left.appendChild(UI.knob({
-      label: '🎧 MIX', sub: 'CUE · MST', min: 0, max: 1, def: 0.5, snap: 0.03,
+      label: '🎧 MIX', sub: 'CUE · MST', min: 0, max: 1, def: 0.5, snap: 0.03, fmt: F.hpmix,
       onChange: function (v) { if (refs.onHpMix) refs.onHpMix(v); }
     }).el);
     left.appendChild(UI.knob({
-      label: '🎧 LEVEL', min: 0, max: 1, def: 0.5,
+      label: '🎧 LEVEL', min: 0, max: 1, def: 0.5, fmt: F.pctOf('Auriculares'),
       onChange: function (v) { if (refs.onHpLevel) refs.onHpLevel(v); }
     }).el);
-    left.appendChild(UI.button({ label: 'SMART FADER', cls: 'round na', pending: true }).el);
+    refs.smartFader = UI.button({ label: 'SMART FADER', cls: 'round smart' });
+    left.appendChild(refs.smartFader.el);
     main.appendChild(left);
 
     main.appendChild(channelStrip(1, refs));
@@ -196,13 +214,14 @@
     // columna derecha: master y Beat FX
     var right = el('div', 'mcol mright');
     right.appendChild(UI.knob({
-      label: 'MASTER LEVEL', min: 0, max: 1, def: 0.8,
+      label: 'MASTER LEVEL', min: 0, max: 1, def: 0.8, fmt: F.pctOf('Master'),
       onChange: function (v) { if (refs.onMaster) refs.onMaster(v); }
     }).el);
-    refs.mcueBtn = UI.button({ label: 'CUE', cls: 'hpcue' });
+    refs.mcueBtn = UI.button({ label: 'CUE', cls: 'hpcue', help: 'mCue' });
     right.appendChild(refs.mcueBtn.el);
     right.appendChild(el('div', 'fxtitle', 'BEAT FX'));
     var sw = el('div', 'fxswitch');
+    sw.setAttribute('data-help', 'fxCh');
     refs.fxCh = [];
     ['1', '2', '1&2'].forEach(function (t, k) {
       var sp = el('span', k === 2 ? 'on' : '', t);
@@ -212,17 +231,17 @@
     });
     right.appendChild(sw);
     var sel = el('div', 'fxrow');
-    refs.fxDown = UI.button({ label: '▼', cls: 'small' });
-    refs.fxUp = UI.button({ label: '▲', cls: 'small' });
+    refs.fxDown = UI.button({ label: '▼', cls: 'small', help: 'fxSel' });
+    refs.fxUp = UI.button({ label: '▲', cls: 'small', help: 'fxSel' });
     sel.appendChild(refs.fxDown.el); sel.appendChild(refs.fxUp.el);
     right.appendChild(sel);
     var beat = el('div', 'fxrow');
-    refs.fxBeatL = UI.button({ label: '◄', sub: 'AUTO', cls: 'small' });
-    refs.fxBeatR = UI.button({ label: '►', sub: 'TAP', cls: 'small' });
+    refs.fxBeatL = UI.button({ label: '◄', sub: 'AUTO', cls: 'small', help: 'fxBeatL' });
+    refs.fxBeatR = UI.button({ label: '►', sub: 'TAP', cls: 'small', help: 'fxBeatR' });
     beat.appendChild(refs.fxBeatL.el); beat.appendChild(refs.fxBeatR.el);
     right.appendChild(beat);
     right.appendChild(UI.knob({
-      label: 'LEVEL/DEPTH', min: 0, max: 1, def: 0.5,
+      label: 'LEVEL/DEPTH', min: 0, max: 1, def: 0.5, fmt: F.pctOf('Efecto'),
       onChange: function (v) { if (refs.onFxDepth) refs.onFxDepth(v); }
     }).el);
     refs.fxOn = UI.button({ label: 'ON/OFF', sub: 'RELEASE FX', cls: 'round' });
@@ -234,7 +253,7 @@
     // crossfader
     var xf = el('div', 'm-xf');
     var xff = UI.fader({
-      orient: 'h', min: -1, max: 1, def: 0, cls: 'crossfader', snap: 0.02,
+      orient: 'h', min: -1, max: 1, def: 0, cls: 'crossfader', snap: 0.02, help: 'crossfader', fmt: F.xf,
       onChange: function (v) { if (refs.onCrossfader) refs.onCrossfader(v); }
     });
     refs.xfader = xff.el;
@@ -248,15 +267,23 @@
     var refs = { decks: [], cueBtns: [], eqKnobs: [], chanFaders: [] };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 9 · audio sin iniciar</div>' +
+    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 10 · audio sin iniciar</div>' +
                     '<div class="fxinfo">BEAT FX · ECHO · 1</div>';
     var srow = el('div', 'srow');
-    refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar' });
-    refs.libBtn = UI.button({ label: 'BIBLIOTECA', cls: 'outmode', sub: 'importar y ordenar' });
-    refs.xyBtn = UI.button({ label: 'PAD XY', cls: 'outmode', sub: 'extra · no FLX4' });
-    refs.schoolBtn = UI.button({ label: 'ESCUELA', cls: 'outmode', sub: 'lecciones' });
-    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.libBtn.el); srow.appendChild(refs.schoolBtn.el); srow.appendChild(refs.xyBtn.el);
+    refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
+    refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
+    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.menuBtn.el);
     mid.appendChild(srow);
+    // menú: se abre sobre la pantalla central
+    var menu = refs.menu = el('div', 'menu'); menu.hidden = true;
+    refs.libBtn = UI.button({ label: 'BIBLIOTECA', cls: 'menuitem', sub: 'importar y ordenar' });
+    refs.schoolBtn = UI.button({ label: 'ESCUELA', cls: 'menuitem', sub: 'pistas y lecciones' });
+    refs.xyBtn = UI.button({ label: 'PAD XY', cls: 'menuitem', sub: 'extra · no FLX4' });
+    refs.helpBtn = UI.button({ label: '? AYUDA', cls: 'menuitem', sub: 'toca un control' });
+    refs.vibBtn = UI.button({ label: 'VIBRACIÓN', cls: 'menuitem', sub: 'al pulsar' });
+    refs.menuClose = UI.button({ label: '✕', cls: 'menuitem close' });
+    [refs.libBtn, refs.schoolBtn, refs.xyBtn, refs.helpBtn, refs.vibBtn, refs.menuClose].forEach(function (b) { menu.appendChild(b.el); });
+    mid.appendChild(menu);
     // pad XY de efectos (como el de algunos programas de DJ; la FLX4 no lo tiene)
     var xy = el('div', 'xypad'); xy.hidden = true;
     var xh = el('div', 'xy-head');

@@ -32,6 +32,7 @@
     this.loopActive = false;
     this._grainT = -1;
     this.hotcues = [null, null, null, null, null, null, null, null]; // 8 hot cues (s de pista)
+    this.memories = [];       // puntos de memoria: { s, e } (e = fin de bucle, o null si es un cue)
     this.downbeat = null;     // el "1" de la frase (s de pista), marcado por el usuario
     this.libId = null;        // id en la biblioteca (null = cargada desde un archivo suelto)
     this.bands = null;        // onda por bandas (graves, medios, agudos)
@@ -133,6 +134,7 @@
     this.loopActive = false;
     this.hotcues = [null, null, null, null, null, null, null, null];
     this._roll = null;
+    this.memories = [];
     this.downbeat = null;
     this.libId = null;
     this.bands = null;
@@ -172,7 +174,7 @@
 
   Deck.prototype.setTempo = function (t) {
     t = Math.max(-this.tempoRange, Math.min(this.tempoRange, t));
-    if (this.playing) {
+    if (this.playing && this.ctx.currentTime >= this.anchorT) {   // durante un arranque retrasado no hay que re-anclar
       this.anchorPos = this.position();
       this.anchorT = this.ctx.currentTime;
     }
@@ -224,7 +226,7 @@
   Deck.prototype.setBend = function (b) {
     b = Math.max(-0.25, Math.min(0.25, b));
     if (b === this.bend) return;
-    if (this.playing) { this.anchorPos = this.position(); this.anchorT = this.ctx.currentTime; }
+    if (this.playing && this.ctx.currentTime >= this.anchorT) { this.anchorPos = this.position(); this.anchorT = this.ctx.currentTime; }
     this.bend = b;
     if (this.src) this.src.playbackRate.value = this.rate;
   };
@@ -524,6 +526,55 @@
     this.scr = null;
     this.pos = s.pos;
     if (s.was) this._startSource(s.pos);
+  };
+
+  /* ---------- etapa 10: puntos de memoria y ajuste del bucle ----------
+   * MEMORY (SHIFT + ►) guarda el bucle activo o, si no hay, el punto cue (sonando: el pulso actual).
+   * CUE/LOOP CALL ◄ ► salta a la memoria anterior o siguiente (pone ahí el cue y, si es un bucle, lo deja preparado).
+   * DEL (SHIFT + ◄) borra la memoria en la que estás. */
+  Deck.prototype.memorySave = function () {
+    if (!this.buffer) return null;
+    var m = this.loopActive && this.loopEnd !== null ? { s: this.loopStart, e: this.loopEnd }
+      : { s: this.playing ? this.beatSnap(this.position()) : this.cuePoint, e: null };
+    for (var i = 0; i < this.memories.length; i++) if (Math.abs(this.memories[i].s - m.s) < 0.02 && !this.memories[i].e === !m.e) return null;
+    this.memories.push(m);
+    this.memories.sort(function (a, b) { return a.s - b.s; });
+    return m;
+  };
+
+  Deck.prototype.memoryCall = function (dir) {
+    if (!this.buffer || !this.memories.length) return null;
+    var p = this.playing ? this.position() : this.pos, m = null, ms = this.memories;
+    if (dir > 0) { for (var i = 0; i < ms.length; i++) if (ms[i].s > p + 0.05) { m = ms[i]; break; } }
+    else { for (var j = ms.length - 1; j >= 0; j--) if (ms[j].s < p - 0.05) { m = ms[j]; break; } }
+    if (!m) return null;
+    this.cuePoint = m.s;
+    if (m.e) { this.loopActive = false; this.loopStart = m.s; this.loopEnd = m.e; }   // OUT (RELOOP) lo arranca
+    if (this.playing) this.seek(m.s); else this.pos = m.s;
+    return m;
+  };
+
+  Deck.prototype.memoryDelete = function () {
+    var p = this.playing ? this.position() : this.pos, best = -1, bd = 0.15;
+    for (var i = 0; i < this.memories.length; i++) {
+      var d = Math.abs(this.memories[i].s - p);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return null;
+    return this.memories.splice(best, 1)[0];
+  };
+
+  // IN ADJ / OUT ADJ: mueve la entrada o la salida del bucle (en segundos) sin cortar el sonido.
+  Deck.prototype.loopAdjust = function (which, ds) {
+    if (!this.buffer || this.loopStart === null) return;
+    var dur = this.buffer.duration, p = this.position();
+    if (which === 'in') this.loopStart = Math.max(0, Math.min(this.loopEnd !== null ? this.loopEnd - 0.02 : dur, this.loopStart + ds));
+    else if (this.loopEnd !== null) this.loopEnd = Math.max(this.loopStart + 0.02, Math.min(dur, this.loopEnd + ds));
+    if (this.loopActive && this.playing) {
+      if (p >= this.loopEnd || p < this.loopStart) { this._startSource(this.loopStart); return; }
+      if (this.src) { this.src.loopStart = this.loopStart; this.src.loopEnd = this.loopEnd; }
+      this.anchorPos = p; this.anchorT = this.ctx.currentTime;
+    }
   };
 
   var api = Deck;

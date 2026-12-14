@@ -23,6 +23,7 @@
       audio.ctx = new AC({ latencyHint: 'interactive' });
       audio.mixer = new Mixer(audio.ctx);
       audio.mixer.apply(mixState);
+      if (mixState.smartCfx) audio.mixer.setSmartCfx(mixState.smartCfx);
       audio.sampler = new Sampler(audio.ctx, audio.mixer.samplerInput(), 8);
       decks.forEach(function (d, i) { d.init(audio.ctx, audio.mixer.input(i)); });
     }
@@ -157,6 +158,7 @@
     ui.play.btn.addEventListener('pointerdown', function () {
       // con SYNC activo y el otro deck sonando, arranca alineado con sus pulsos
       if (!deck.playing && deck.syncTo && deck.syncTo.playing) deck.alignTo(deck.syncTo);
+      else if (!deck.playing && mixState.smartFader && decks[1 - i].playing) deck.alignTo(decks[1 - i]);
       deck.playButton();
     });
     ui.cue.btn.addEventListener('pointerdown', function () { deck.cueDown(); });
@@ -200,7 +202,7 @@
   refs.onTempo = function (i, v) { decks[i].syncTo = null; decks[i].setTempo(v); }; // mover el fader a mano apaga SYNC
 
   // ---- etapa 4: SHIFT, SYNC, jog y bucles ----------------------------------
-  var shift = [false, false], jogMoveT = [0, 0], flashUntil = 0;
+  var shift = [false, false], jogMoveT = [0, 0], flashUntil = 0, adj = [null, null];
 
   // Mensaje breve en la pantalla central (se sustituye al cabo de unos segundos).
   function flash(msg) { refs.status.textContent = msg; flashUntil = performance.now() + 3500; }
@@ -265,11 +267,29 @@
     ui.shift.btn.addEventListener('pointercancel', shiftUp);
 
     ui.sync.btn.addEventListener('pointerdown', function () { syncPress(i); });
-    ui.bIn.btn.addEventListener('pointerdown', function () { d.loopInPress(); });
-    ui.bOut.btn.addEventListener('pointerdown', function () { d.loopOutPress(); });
+    // IN / OUT; con SHIFT: IN ADJ / OUT ADJ (el jog mueve ese punto; se termina pulsando IN u OUT otra vez)
+    function adjPress(which) {
+      if (adj[i]) { adj[i] = null; flash('Ajuste del bucle terminado'); return true; }
+      if (!shift[i]) return false;
+      if (d.loopStart === null || (which === 'out' && d.loopEnd === null)) { flash('Primero crea un bucle (IN y OUT, o 4 BEAT)'); return true; }
+      adj[i] = which;
+      flash((which === 'in' ? 'IN ADJ' : 'OUT ADJ') + ': gira el jog para mover ' + (which === 'in' ? 'la entrada' : 'la salida') + '; pulsa ' + (which === 'in' ? 'IN' : 'OUT') + ' para terminar');
+      return true;
+    }
+    ui.bIn.btn.addEventListener('pointerdown', function () { if (!adjPress('in')) d.loopInPress(); });
+    ui.bOut.btn.addEventListener('pointerdown', function () { if (!adjPress('out')) d.loopOutPress(); });
     ui.bLoop4.btn.addEventListener('pointerdown', function () { d.loop4Press(); });
-    ui.bHalf.btn.addEventListener('pointerdown', function () { d.loopScale(0.5); });
-    ui.bDouble.btn.addEventListener('pointerdown', function () { d.loopScale(2); });
+    // CUE/LOOP CALL: con bucle activo, ½ y 2×; si no, memorias. SHIFT: DEL / MEMORY
+    ui.bHalf.btn.addEventListener('pointerdown', function () {
+      if (shift[i]) { var r = d.memoryDelete(); flash(r ? 'Memoria borrada' : 'No hay ninguna memoria aquí'); return; }
+      if (d.loopActive) { d.loopScale(0.5); return; }
+      if (!d.memoryCall(-1)) flash(d.memories.length ? 'No hay memorias antes' : 'Sin memorias: guarda una con SHIFT + ► (MEMORY)');
+    });
+    ui.bDouble.btn.addEventListener('pointerdown', function () {
+      if (shift[i]) { var m = d.memorySave(); flash(m ? 'Memoria guardada' + (m.e ? ' (bucle)' : '') + ' · ' + d.memories.length + ' en total' : 'Ya hay una memoria ahí'); return; }
+      if (d.loopActive) { d.loopScale(2); return; }
+      if (!d.memoryCall(1)) flash(d.memories.length ? 'No hay memorias después' : 'Sin memorias: guarda una con SHIFT + ► (MEMORY)');
+    });
 
     /* Jog: el plato (parte de arriba) hace scratch, sonando o en pausa; el anillo exterior hace pitch bend sonando
      * y búsqueda en pausa. Con SHIFT, todo el jog hace búsqueda rápida. */
@@ -286,7 +306,7 @@
       // el plato gira: su caja en pantalla cambia con el giro, así que se usa su tamaño sin rotar
       var jr = jog.getBoundingClientRect(), platR = ui.jplat.offsetWidth / 2 * (jr.width / jog.offsetWidth);
       var dist = Math.hypot(e.clientX - (jr.left + jr.width / 2), e.clientY - (jr.top + jr.height / 2));
-      scratching = !shift[i] && dist <= platR && d.scratchStart();
+      scratching = !shift[i] && !adj[i] && dist <= platR && d.scratchStart();
       jog.classList.toggle('touch', scratching);
     });
     jog.addEventListener('pointermove', function (e) {
@@ -295,6 +315,7 @@
       if (da > 180) da -= 360; else if (da < -180) da += 360;
       var dt = Math.max(1, t - lastT) / 1000;
       lastAng = a; lastT = t; jogMoveT[i] = t;
+      if (adj[i]) { d.loopAdjust(adj[i], da / 2000); return; }   // ajuste fino del bucle: media vuelta = 0,09 s
       if (scratching) { d.scratchBy(da / 200); return; }   // 200° = 1 s de pista
       if (d.playing) {
         omega = 0.5 * omega + 0.5 * (da / dt);                 // °/s; positivo = sentido horario
@@ -377,6 +398,7 @@
         e.preventDefault();
         try { p.el.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
         p.el.classList.add('down');
+        UI.haptic();
         padDown(i, k);
       });
       function up() { if (p.el.classList.contains('down')) { p.el.classList.remove('down'); padUp(i, k); } }
@@ -558,7 +580,7 @@
 
   // ---- etapa 7: biblioteca ------------------------------------------------
   var lastSaved = ['', ''], lastSaveT = 0;
-  function deckSig(d) { return JSON.stringify([d.bpm, d.firstBeat, d.downbeat, d.hotcues]); }
+  function deckSig(d) { return JSON.stringify([d.bpm, d.firstBeat, d.downbeat, d.hotcues, d.memories]); }
 
   // Lo que cambies en una pista de la biblioteca (BPM, el "1", hot cues) se guarda solo.
   function saveDecks() {
@@ -567,7 +589,7 @@
       var s = deckSig(d);
       if (s === lastSaved[i]) return;
       lastSaved[i] = s;
-      Library.update(d.libId, { bpm: d.bpm, firstBeat: d.firstBeat, downbeat: d.downbeat, hotcues: d.hotcues.slice() })
+      Library.update(d.libId, { bpm: d.bpm, firstBeat: d.firstBeat, downbeat: d.downbeat, hotcues: d.hotcues.slice(), memories: d.memories.slice() })
         .catch(function () { /* la pista se borró: nada que guardar */ });
     });
   }
@@ -593,6 +615,7 @@
         deck.libId = id;
         deck.downbeat = meta.downbeat;
         if (meta.hotcues) deck.hotcues = meta.hotcues.slice();
+        if (meta.memories) deck.memories = meta.memories.slice();
         if (meta.downbeat != null) deck.cuePoint = deck.pos = meta.downbeat;   // el cue empieza en el "1"
         deck.setTempo(deck.tempo);
         lastSaved[i] = deckSig(deck);
@@ -632,12 +655,84 @@
     onRemoved: function (id) { decks.forEach(function (d) { if (d.libId === id) d.libId = null; }); }
   });
 
-  refs.libBtn.btn.addEventListener('click', function () { LibUI.openManager(); });
+  refs.libBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; LibUI.openManager(); });
+
+  // ---- etapa 10: menú, ayuda, vibración, SMART CFX y SMART FADER ----------
+  refs.menuBtn.btn.addEventListener('click', function () { refs.menu.hidden = !refs.menu.hidden; vibLabel(); });
+  refs.menuClose.btn.addEventListener('click', function () { refs.menu.hidden = true; });
+  function vibLabel() { refs.vibBtn.btn.textContent = 'VIBRACIÓN: ' + (UI.vibrate() ? 'SÍ' : 'NO'); }
+  refs.vibBtn.btn.addEventListener('click', function () { UI.setVibrate(!UI.vibrate()); vibLabel(); UI.haptic(); });
+
+  // Modo ayuda: mientras está activo, tocar un control explica qué hace (y no lo acciona).
+  var helpBar = document.createElement('div'), helpOn = false, helpSel = null;
+  helpBar.className = 'helpbar'; helpBar.hidden = true;
+  helpBar.innerHTML = '<span></span><button type="button">Salir de la ayuda</button>';
+  document.body.appendChild(helpBar);
+  function setHelp(on) {
+    helpOn = on; helpBar.hidden = !on; document.body.classList.toggle('helpmode', on);
+    if (helpSel) helpSel.classList.remove('help-sel');
+    helpSel = null;
+    helpBar.firstChild.innerHTML = '<b>AYUDA</b> · toca cualquier control para ver qué hace.';
+  }
+  refs.helpBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; setHelp(true); });
+  helpBar.lastChild.addEventListener('click', function () { setHelp(false); });
+  document.addEventListener('pointerdown', function (e) {
+    if (!helpOn || helpBar.contains(e.target)) return;
+    var t = e.target.closest && e.target.closest('[data-help]');
+    e.preventDefault(); e.stopPropagation();
+    if (!t) return;
+    if (helpSel) helpSel.classList.remove('help-sel');
+    helpSel = t; t.classList.add('help-sel');
+    var span = helpBar.firstChild;
+    span.textContent = '';
+    var b = document.createElement('b'); b.textContent = 'AYUDA · '; span.appendChild(b);
+    span.appendChild(document.createTextNode(window.HELP[t.getAttribute('data-help')] || ''));
+  }, true);
+  document.addEventListener('click', function (e) {
+    if (helpOn && !helpBar.contains(e.target)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  // SMART CFX: toque = encender/apagar; SHIFT + toque = elegir efecto (SPACE, DUB ECHO, NOISE)
+  var SMART_NAMES = ['', 'SPACE', 'DUB ECHO', 'NOISE'], smartLast = 1;
+  mixState.smartCfx = 0; mixState.smartFader = false;
+  refs.smartCfx.btn.addEventListener('pointerdown', function () {
+    if (shift[0] || shift[1]) { smartLast = smartLast % 3 + 1; mixState.smartCfx = smartLast; }
+    else mixState.smartCfx = mixState.smartCfx ? 0 : smartLast;
+    refs.smartCfx.setOn(!!mixState.smartCfx);
+    if (audio.mixer) audio.mixer.setSmartCfx(mixState.smartCfx);
+    flash(mixState.smartCfx ? 'SMART CFX: ' + SMART_NAMES[mixState.smartCfx] + ' (gira CFX; SHIFT + SMART CFX cambia el efecto)' : 'SMART CFX apagado: CFX vuelve a ser solo filtro');
+  });
+
+  // SMART FADER: el crossfader lleva el tempo de un BPM al otro y cruza los graves él solo.
+  refs.smartFader.btn.addEventListener('pointerdown', function () {
+    mixState.smartFader = !mixState.smartFader;
+    refs.smartFader.setOn(mixState.smartFader);
+    if (mixState.smartFader) {
+      decks.forEach(function (d) { d.syncTo = null; });
+      flash('SMART FADER: el crossfader ajusta tempo y graves. Es una ayuda: practica también sin él');
+    } else {
+      flash('SMART FADER apagado');
+      if (audio.mixer) { audio.mixer.setSmartLow(0, 0); audio.mixer.setSmartLow(1, 0); }
+    }
+  });
+  function smartFaderTick() {
+    if (!mixState.smartFader || !audio.mixer) return;
+    var x = mixState.xf, s = Math.max(0, Math.min(1, (x + 0.1) / 0.2));   // cruce de graves en el centro (±10 %)
+    audio.mixer.setSmartLow(0, -26 * s);
+    audio.mixer.setSmartLow(1, -26 * (1 - s));
+    var a = decks[0], b = decks[1];
+    if (!(a.playing && b.playing && a.bpm && b.bpm)) return;
+    var t = (x + 1) / 2, target = a.bpm * (1 - t) + b.bpm * t;            // de BPM del deck 1 (izquierda) al del deck 2 (derecha)
+    [a, b].forEach(function (d, i) {
+      var want = target / d.bpm - 1;
+      if (Math.abs(want - d.tempo) > 0.0003) setTempoValue(i, want);
+    });
+  }
 
   // ---- etapa 9: Escuela -----------------------------------------------------
   School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
                 loadFromLibrary: loadFromLibrary }, document.getElementById('screen'), refs.smid);
-  refs.schoolBtn.btn.addEventListener('click', function () { ensureAudio(); School.open(); });
+  refs.schoolBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
 
   // ---- etapa 8: pad XY (extra, no existe en la FLX4) ----------------------
   // Mientras el dedo está en el pad, el Beat FX suena: horizontal = tiempo (pulsos), vertical = cantidad.
@@ -679,6 +774,7 @@
     area.addEventListener('pointerup', up);
     area.addEventListener('pointercancel', up);
     refs.xyBtn.btn.addEventListener('click', function () {
+      refs.menu.hidden = true;
       refs.xyPad.hidden = !refs.xyPad.hidden;
       if (!refs.xyPad.hidden) { LibUI.toggleBrowser(false); title(); }
     });
@@ -764,6 +860,7 @@
       if (d.bend !== 0 && now - jogMoveT[i] > 70) { var bb = d.bend * 0.6; d.setBend(Math.abs(bb) < 0.002 ? 0 : bb); }
       ui.sync.setOn(!!d.syncTo);
       ui.bIn.setOn(d.loopActive); ui.bOut.setOn(d.loopActive); ui.bLoop4.setOn(d.loopActive);
+      ui.bIn.btn.classList.toggle('blink', adj[i] === 'in'); ui.bOut.btn.classList.toggle('blink', adj[i] === 'out');
       ui.play.setOn(d.playing || (d.scr && d.scr.was));
       ui.cue.setOn(d.cuePreview || (d.buffer && !d.playing && Math.abs(d.pos - d.cuePoint) < 0.02));
 
@@ -777,6 +874,7 @@
     updateFxInfo();
     if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }
     School.tick();
+    smartFaderTick();
     if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;
       var c = audio.ctx;

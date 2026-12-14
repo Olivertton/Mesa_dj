@@ -74,6 +74,7 @@
   BeatFx.TYPES = TYPES;
   BeatFx.BEATS = BEATS;
   BeatFx.beatLabel = beatLabel;
+  BeatFx.impulse = impulse;
 
   // Coloca la unidad entre `from` (fader de canal) y `to` (crossfader).
   BeatFx.prototype.connect = function (from, to) {

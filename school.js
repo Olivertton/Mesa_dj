@@ -48,9 +48,9 @@
   // ---------- pasos comunes ----------
   function R() { return A.refs; }
   var P = {
-    load: { t: 'Carga una pista en cada deck. Para practicar: ESCUELA → "Generar 2 pistas" → "Cargarlas en los decks".',
+    load: { t: 'Carga una pista en cada deck. Para practicar: MENÚ → ESCUELA → "Generar 2 pistas" → "Cargarlas en los decks".',
       ok: function () { return A.decks[0].buffer && A.decks[1].buffer && A.decks[0].bpm && A.decks[1].bpm; },
-      hl: function () { return [R().schoolBtn.btn, R().libBtn.btn]; } },
+      hl: function () { return [R().menuBtn.btn]; } },
     one: { t: 'Marca el "1" de la frase en los dos decks (botón rojo 1 de cada pantalla). Las pistas generadas ya lo traen.',
       ok: function () { return A.decks[0].downbeat != null && A.decks[1].downbeat != null; },
       hl: function () { return [].slice.call(document.querySelectorAll('.dscreen .one')); } },

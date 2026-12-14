@@ -118,6 +118,9 @@
       ctx.fillStyle = '#ff3b3b';
       ctx.fillRect(Math.floor(deck.downbeat / dur * w), 0, Math.max(2, z.dpr * 1.5), Math.round(h * 0.3));
     }
+    // memorias
+    ctx.fillStyle = '#ff3b3b';
+    (deck.memories || []).forEach(function (m) { ctx.fillRect(Math.floor(m.s / dur * w) - z.dpr, 0, Math.max(2, z.dpr * 2), Math.round(h * 0.35)); });
     // punto cue
     ctx.fillStyle = '#ffb020';
     ctx.fillRect(Math.floor(deck.cuePoint / dur * w), 0, Math.max(1, z.dpr), h);
@@ -193,6 +196,13 @@
       ctx.fillStyle = '#111';
       ctx.fillText(String(hk + 1), hx + Math.round(3 * z.dpr), Math.round(10.5 * z.dpr));
     }
+    // memorias: triángulo rojo arriba (con bucle, también abajo en su salida)
+    ctx.fillStyle = '#ff3b3b';
+    (deck.memories || []).forEach(function (m) {
+      var mx = Math.round((m.s - t0) / perPx), s = Math.round(7 * z.dpr);
+      if (mx > -s && mx < w + s) { ctx.beginPath(); ctx.moveTo(mx - s, 0); ctx.lineTo(mx + s, 0); ctx.lineTo(mx, s * 1.3); ctx.fill(); }
+      if (m.e) { var ex = Math.round((m.e - t0) / perPx); if (ex > -s && ex < w + s) { ctx.beginPath(); ctx.moveTo(ex - s, h); ctx.lineTo(ex + s, h); ctx.lineTo(ex, h - s * 1.3); ctx.fill(); } }
+    });
     // punto cue
     var cx = (deck.cuePoint - t0) / perPx;
     if (cx >= 0 && cx <= w) {

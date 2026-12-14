@@ -9,7 +9,32 @@
     return e;
   }
 
-  /* o: { label, sub, cls, pending, onDown(e), onUp(e) } */
+  // Ayuda (modo ?) para un control: clave explícita (o.help) o su rótulo.
+  function helpKey(wrap, o) {
+    var k = o.help || o.label;
+    if (k && root.HELP && root.HELP[k]) wrap.setAttribute('data-help', k);
+  }
+
+  // Vibración corta al pulsar (si el dispositivo la tiene y no está desactivada en el menú).
+  var vib = true;
+  try { vib = localStorage.getItem('mesadj.vibrate') !== '0'; } catch (e) { /* sin almacenamiento */ }
+  function haptic() { if (vib && navigator.vibrate) try { navigator.vibrate(8); } catch (e) { /* nada */ } }
+  function setVibrate(on) { vib = !!on; try { localStorage.setItem('mesadj.vibrate', on ? '1' : '0'); } catch (e) { /* nada */ } }
+
+  // Valor que aparece un momento sobre un knob o fader mientras se mueve.
+  var tip = null, tipT = 0;
+  function showTip(anchor, text) {
+    if (!tip) { tip = el('div', 'valtip'); document.body.appendChild(tip); }
+    tip.textContent = text;
+    var r = anchor.getBoundingClientRect();
+    tip.style.left = (r.left + r.width / 2) + 'px';
+    tip.style.top = Math.max(4, r.top - 6) + 'px';
+    tip.classList.add('show');
+    clearTimeout(tipT);
+    tipT = setTimeout(function () { tip.classList.remove('show'); }, 800);
+  }
+
+  /* o: { label, sub, cls, pending, help, onDown(e), onUp(e) } */
   function button(o) {
     var wrap = el('div', 'ctl btn' + (o.cls ? ' ' + o.cls : ''));
     var b = el('button', 'b', o.label || '');
@@ -22,6 +47,7 @@
       try { b.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
       down = true;
       b.classList.add('down');
+      haptic();
       if (o.onDown) o.onDown(e);
     });
     function up(e) {
@@ -34,6 +60,7 @@
     b.addEventListener('pointercancel', up);
     b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     if (o.pending) wrap.classList.add('pending');
+    helpKey(wrap, o);
     return {
       el: wrap, btn: b,
       setOn: function (v) { b.classList.toggle('on', !!v); }
@@ -60,6 +87,7 @@
       v = Math.min(max, Math.max(min, nv));
       render();
       if (fire && o.onChange) o.onChange(v);
+      if (fire && o.fmt) showTip(dial, o.fmt(v));
     }
     var sy = 0, sv = 0, active = false, lastTap = 0;
     dial.addEventListener('pointerdown', function (e) {
@@ -78,6 +106,7 @@
     dial.addEventListener('pointerup', end);
     dial.addEventListener('pointercancel', end);
     if (o.pending) wrap.classList.add('pending');
+    helpKey(wrap, o);
     render();
     return { el: wrap, get: function () { return v; }, set: function (nv) { set(nv, false); } };
   }
@@ -105,6 +134,7 @@
       v = Math.min(max, Math.max(min, nv));
       render();
       if (fire && o.onChange) o.onChange(v);
+      if (fire && o.fmt) showTip(thumb, o.fmt(v));
     }
     var off = 0, active = false, lastTap = 0;
     function fromPointer(e) {
@@ -134,6 +164,7 @@
     track.addEventListener('pointerup', end);
     track.addEventListener('pointercancel', end);
     if (o.pending) wrap.classList.add('pending');
+    helpKey(wrap, o);
     render();
     return {
       el: wrap, get: function () { return v; }, set: function (nv) { set(nv, false); },
@@ -146,5 +177,6 @@
     };
   }
 
-  root.UI = { el: el, button: button, knob: knob, fader: fader };
+  root.UI = { el: el, button: button, knob: knob, fader: fader, haptic: haptic, setVibrate: setVibrate,
+             vibrate: function () { return vib; }, showTip: showTip };
 })(window);

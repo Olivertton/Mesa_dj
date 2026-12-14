@@ -134,7 +134,7 @@
   }
 
   // ---------- copia de seguridad (solo datos, sin música) ----------
-  var KEYS = ['fileName', 'size', 'title', 'artist', 'genre', 'tags', 'rating', 'bpm', 'firstBeat', 'downbeat', 'hotcues', 'duration', 'added'];
+  var KEYS = ['fileName', 'size', 'title', 'artist', 'genre', 'tags', 'rating', 'bpm', 'firstBeat', 'downbeat', 'hotcues', 'memories', 'duration', 'added'];
   function exportLib() {
     var data = { app: 'mesa-dj', version: 1, exported: new Date().toISOString(), tracks: S.tracks.map(function (t) {
       var o = {}; KEYS.forEach(function (k) { o[k] = t[k]; }); return o;
@@ -158,7 +158,9 @@
       fileName: str(t.fileName), size: num(t.size) || 0, title: str(t.title) || str(t.fileName), artist: str(t.artist), genre: str(t.genre),
       tags: Array.isArray(t.tags) ? t.tags.filter(function (x) { return typeof x === 'string'; }).slice(0, 30) : [],
       rating: Math.max(0, Math.min(5, num(t.rating) || 0)), bpm: num(t.bpm) || 0, firstBeat: num(t.firstBeat) || 0,
-      downbeat: num(t.downbeat), hotcues: hc, duration: num(t.duration) || 0, added: num(t.added) || Date.now()
+      downbeat: num(t.downbeat), hotcues: hc,
+      memories: Array.isArray(t.memories) ? t.memories.slice(0, 64).filter(function (m) { return m && num(m.s) !== null; }).map(function (m) { return { s: m.s, e: num(m.e) }; }) : [],
+      duration: num(t.duration) || 0, added: num(t.added) || Date.now()
     };
   }
 
