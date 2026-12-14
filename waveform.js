@@ -4,10 +4,9 @@
   'use strict';
 
   var PEAKS_PER_SEC = 200;
-  var VIEW_SECONDS = 6;           // segundos reales visibles en la vista con scroll
+  var VIEW_SECONDS = 4.5;         // segundos reales visibles en la vista con scroll (unos 11 pulsos a 150 BPM)
   // colores de las bandas (como la onda de 3 bandas de los programas de DJ): graves, medios, agudos
-  var C_LOW = '#2f6bff', C_MID = '#ffa31a', C_HIGH = '#f4f4f4';
-  var G_MID = 1.5, G_HIGH = 2.6;  // los medios y agudos tienen menos energía: se realzan para que se vean
+  var C_LOW = '#2f6bff', C_MID = '#ff9d1a', C_HIGH = '#f4f4f4';
 
   /* Un pico cada 1/200 s: total y por bandas. Las bandas se separan con filtros sencillos sobre la mezcla mono:
    * graves < ~200 Hz, agudos > ~2,5 kHz, medios en medio. */
@@ -49,22 +48,51 @@
     return { w: w, h: h, dpr: dpr };
   }
 
-  /* Dibuja la onda entre t0 y t0 + w·perPx. Con bandas: capa de graves (altura total), encima medios y agudos.
+  /* Referencia de cada banda para la pista (percentil 99,5): así la onda se ve igual de clara con un tema muy
+   * masterizado (fuerte) que con uno suave. Se calcula una vez por pista y se guarda. */
+  function pct(arr, q) {
+    var n = arr.length, step = Math.max(1, Math.floor(n / 20000)), tmp = [];
+    for (var i = 0; i < n; i += step) tmp.push(arr[i]);
+    tmp.sort(function (a, b) { return a - b; });
+    return tmp.length ? Math.max(1e-4, tmp[Math.min(tmp.length - 1, Math.floor(tmp.length * q))]) : 1;
+  }
+  function norms(deck) {
+    var c = deck._wnorm;
+    if (c && c.peaks === deck.peaks && c.bands === deck.bands) return c;
+    var B = deck.bands;
+    c = { peaks: deck.peaks, bands: B, p: pct(deck.peaks, 0.995) };
+    if (B) { c.l = pct(B.low, 0.995); c.m = pct(B.mid, 0.995); c.h = pct(B.high, 0.995); }
+    deck._wnorm = c;
+    return c;
+  }
+  // Curva de contraste: los golpes (bombo) destacan sobre el relleno (rumble, ruido).
+  function shape(v, k) { return v <= 0 ? 0 : Math.pow(Math.min(1, v), k || 1.6); }
+
+  /* Dibuja la onda entre t0 y t0 + w·perPx. Con bandas, como la onda de 3 bandas de los programas de DJ:
+   * graves (azul) es la forma más grande, por fuera; medios (naranja) dentro y agudos (blanco) en el centro.
+   * Cada banda se escala con su propia referencia: así se ve dónde está el bombo aunque el tema esté muy alto.
    * Cada capa es un único trazado (pocas llamadas de dibujo: va fluido en tablet). */
   var scratch = null;
-  function bars(ctx, deck, color, t0, perPx, w, h, scale) {
-    var per = deck.peaksPerSec, pk = deck.peaks, B = deck.bands, dur = deck.duration;
+  // avg: en la vista general, media de cada tramo (se ve la forma del tema: break, subidas) en vez del máximo
+  function bars(ctx, deck, color, t0, perPx, w, h, scale, avg) {
+    var per = deck.peaksPerSec, pk = deck.peaks, B = deck.bands, dur = deck.duration, N = norms(deck);
     if (!scratch || scratch.length < w * 3) scratch = new Float32Array(w * 3);
     var S = scratch;
     for (var x = 0; x < w; x++) {
       var t = t0 + x * perPx;
       if (t < 0 || t > dur) { S[x] = S[w + x] = S[2 * w + x] = 0; continue; }
-      var a = Math.floor(t * per), b = Math.max(a + 1, Math.floor((t + perPx) * per)), m = 0, mm = 0, mh = 0;
-      for (var i = a; i < b && i < pk.length; i++) {
-        if (pk[i] > m) m = pk[i];
-        if (B) { if (B.mid[i] > mm) mm = B.mid[i]; if (B.high[i] > mh) mh = B.high[i]; }
+      var a = Math.floor(t * per), b = Math.max(a + 1, Math.floor((t + perPx) * per)), m = 0, ml = 0, mm = 0, mh = 0, n = 0;
+      for (var i = a; i < b && i < pk.length; i++, n++) {
+        if (avg) { m += pk[i]; if (B) { ml += B.low[i]; mm += B.mid[i]; mh += B.high[i]; } continue; }
+        if (B) { if (B.low[i] > ml) ml = B.low[i]; if (B.mid[i] > mm) mm = B.mid[i]; if (B.high[i] > mh) mh = B.high[i]; }
+        else if (pk[i] > m) m = pk[i];
       }
-      S[x] = m; S[w + x] = Math.min(m, mm * G_MID); S[2 * w + x] = Math.min(m, mh * G_HIGH);
+      if (avg && n) { var f = 1.6 / n; m *= f; ml *= f; mm *= f; mh *= f; }   // la media es más baja que el pico: se compensa
+      if (B) {
+        S[x] = Math.max(0.03, shape(ml / N.l, 2.2));  // graves: hasta toda la altura; más contraste para que el bombo destaque
+        S[w + x] = shape(mm / N.m) * 0.72;            // medios: más bajos, dentro
+        S[2 * w + x] = shape(mh / N.h) * 0.45;        // agudos: el núcleo
+      } else S[x] = shape(m / N.p);
     }
     var layers = B ? [[0, C_LOW], [1, C_MID], [2, C_HIGH]] : [[0, color]];
     for (var L = 0; L < layers.length; L++) {
@@ -84,11 +112,11 @@
   // La vista general se dibuja una vez en un lienzo aparte y luego solo se copia (más las marcas).
   function overviewCache(canvas, deck, color, w, h) {
     var c = canvas._wf;
-    if (c && c.peaks === deck.peaks && c.bands === deck.bands && c.w === w && c.h === h) return c.img;
+    if (c && c.peaks === deck.peaks && c.bands === deck.bands && c.w === w && c.h === h && c.v === 3) return c.img;
     var img = document.createElement('canvas');
     img.width = w; img.height = h;
-    bars(img.getContext('2d'), deck, color, 0, deck.duration / w, w, h, 0.95);
-    canvas._wf = { peaks: deck.peaks, bands: deck.bands, w: w, h: h, img: img };
+    bars(img.getContext('2d'), deck, color, 0, deck.duration / w, w, h, 0.95, true);
+    canvas._wf = { peaks: deck.peaks, bands: deck.bands, w: w, h: h, img: img, v: 3 };
     return img;
   }
 
