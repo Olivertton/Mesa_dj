@@ -303,6 +303,7 @@
 
   // ---------- desarrollo de la lección ----------
   function start(lesson) {
+    if (root.MixGames && root.MixGames.active()) root.MixGames.stop();
     cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0, shown: -1 };
     D.mgr.hidden = true;
     D.coach.hidden = false;
@@ -343,6 +344,7 @@
   }
 
   function tick() {
+    if (root.MixGames) root.MixGames.tick();
     if (!cur) return;
     var now = performance.now(), dt = Math.min(0.2, (now - cur.last) / 1000), s = cur.s;
     cur.last = now;
@@ -444,6 +446,7 @@
     m.appendChild(body);
     document.body.appendChild(m);
     if (root.Games) root.Games.init(A, leftCol);
+    if (root.MixGames) root.MixGames.init(A, leftCol, smid);
 
     // caja del entrenador, sobre la pantalla central
     var c = D.coach = el('div', 'coach'); c.hidden = true;
@@ -569,6 +572,16 @@
     open: function () { D.mgr.hidden = false; if (root.Games) root.Games.refresh(); },
     tick: tick,
     active: function () { return !!cur; },
+    stopLesson: function () { stop(); },
+    // muestra un resultado de texto (lo usan los juegos de mezcla) en la zona de resultados
+    showText: function (title, lines) {
+      var b = D.results;
+      b.textContent = ''; b.hidden = false;
+      b.appendChild(el('h3', '', title));
+      lines.forEach(function (l) { b.appendChild(el('div', /récord/.test(l) ? 'sc-res good' : 'sc-res', l)); });
+      b.scrollIntoView({ block: 'nearest' });
+      if (root.Games) root.Games.refresh();
+    },
     _lessons: LESSONS, _levels: LEVELS,
     _start: function (id) { LESSONS.forEach(function (L) { if (L.id === id) start(L); }); },
     _state: function () { return cur; }

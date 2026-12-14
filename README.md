@@ -92,6 +92,9 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
     - *¿Quién va delante?*: dos bombos desfasados (el agudo es el deck 2); ¿va delante o detrás? El desfase baja hasta pocos milisegundos.
     - *¿Más rápido o más lento?*: el deck 2 va a otro tempo; ¿más rápido o más lento? La diferencia baja hasta décimas de BPM.
     - *Atrapa el 1*: frases de 8 compases; pulsa ¡EL 1! en el inicio de cada frase nueva, de oído.
+  - **Juegos de mezcla** (con el panel, como en una sesión; necesitas una pista en cada deck):
+    - *¡El público pide!*: pon a sonar el deck 1 y van saliendo órdenes con cuenta atrás en pulsos (quita los graves, eco en el compás 16, cierra el filtro, bucle de 4, corte de fader, salta a un hot cue…), casi siempre en dos partes (hazlo… y deshazlo). Cuanto más cerca del ¡YA!, más puntos; las rachas multiplican.
+    - *Modo set*: 4 transiciones seguidas sin que se vacíe la pista. La barra sube mientras suena bien y con cada transición limpia (entrada en el 1, graves sin chocar, mezcla de 8 compases o más); baja con silencios, galope (bombos descuadrados), dos graves a la vez, saturación mantenida o mucho rato con el mismo tema. Las siguientes pistas las cargas tú con BROWSE + LOAD.
   - **Tus récords**: tu mejor marca en cada juego, en el cuadre de bombos de las lecciones y en la entrada en el 1, con una gráfica de las últimas partidas para ver si mejoras (toca un punto para ver su valor).
   - **Resultado** al terminar (según la lección): frases contadas, si usaste SYNC, cuánto tardaste en cuadrar con el jog, si entraste en el 1 de la frase, el cuadre de los bombos en ms, el tiempo con los dos graves a la vez, si cruzaste los graves en el 1, cuántos compases duró la subida y la mezcla, y si encendiste el eco en el último compás. Con un consejo en lo que salió en rojo.
 - **PAD XY** (botón en la pantalla central; **extra, la FLX4 no lo tiene**: es del estilo de algunos programas como djay): mientras tienes el dedo en el pad suena el Beat FX elegido con ▼▲; hacia la derecha más pulsos de tiempo, hacia arriba más cantidad. Al soltar, todo vuelve a como estaba en los controles de Beat FX.
@@ -113,6 +116,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 10. **Hecho:** SMART CFX, SMART FADER, IN/OUT ADJ y puntos de memoria; modo ayuda, valores al mover, vibración, menú, colores de deck y botones más cómodos.
 11. **Hecho:** Escuela por niveles: 11 lecciones de fundamentos a recursos creativos, con medidas en directo y progreso guardado.
 12. **Hecho:** juegos de oído, estrellas y rangos, récords con gráfica de evolución.
+13. **Hecho:** juegos de mezcla: ¡El público pide! y modo set.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -126,6 +130,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 | `libui.js` | Gestor de la biblioteca y lista de BROWSE |
 | `gen.js` | Generador de pistas de práctica de hard techno |
 | `games.js` | Juegos de oído, récords y gráfica de evolución |
+| `mixgames.js` | Juegos de mezcla: ¡El público pide! y modo set |
 | `school.js` | Escuela: lecciones guiadas y puntuación |
 | `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
 | `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |
@@ -145,7 +150,7 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
 - Los hot cues, memorias y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
 - La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra la música guardada. Exporta los datos de vez en cuando para no perder tu trabajo.
-- Las pistas generadas son sintetizadas por la app: contundentes y con frases claras para practicar, pero no suenan a un tema producido en estudio.
+- Las pistas generadas salen a unos –4 dB de pico (vúmetro en naranja con el TRIM al centro). Son sintetizadas por la app: contundentes y con frases claras para practicar, pero no suenan a un tema producido en estudio.
 - El scratch reproduce hacia atrás de verdad, pero la respuesta depende de la pantalla táctil y de la latencia de audio de la tablet: no es igual que un plato físico.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.

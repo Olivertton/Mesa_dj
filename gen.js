@@ -151,7 +151,7 @@
     // Master: saturación suave y normalización.
     var peak = 0;
     for (var j = 0; j < N; j++) { out[j] = Math.tanh(out[j] * 1.1); var v = out[j] < 0 ? -out[j] : out[j]; if (v > peak) peak = v; }
-    var g = peak > 0 ? 0.95 / peak : 1;
+    var g = peak > 0 ? 0.6 / peak : 1;   // pico a unos –4 dB: con TRIM al centro el vúmetro llega al naranja, no al rojo
     for (var j2 = 0; j2 < N; j2++) out[j2] *= g;
 
     var beatSec = beat;

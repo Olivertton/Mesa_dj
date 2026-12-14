@@ -291,6 +291,8 @@
     { k: 'earA', name: 'Delante/detrás', unit: 'ms', lower: true, f: function (v) { return Math.round(v) + ' ms'; } },
     { k: 'earB', name: 'Tempo', unit: '%', lower: true, f: function (v) { return v.toFixed(2) + ' %'; } },
     { k: 'one', name: 'Atrapa el 1', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },
+    { k: 'crowd', name: '¡El público pide!', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },
+    { k: 'set', name: 'Modo set', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },
     { k: 'drift', name: 'Cuadre en mezclas', unit: 'ms', lower: true, f: function (v) { return Math.round(v) + ' ms'; } },
     { k: 'entry', name: 'Entrada en el 1', unit: 'pulsos', lower: true, f: function (v) { return v.toFixed(2) + ' pulsos'; } }
   ];
