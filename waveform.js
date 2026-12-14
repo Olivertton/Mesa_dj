@@ -1,29 +1,37 @@
-/* Forma de onda: cálculo de picos y dibujo (vista general + vista con scroll y rejilla de pulsos). */
+/* Forma de onda: cálculo de picos por bandas (graves, medios, agudos) y dibujo
+ * (vista general + vista con scroll con rejilla de pulsos, compases, bucle, hot cues y cue). */
 (function (root) {
   'use strict';
 
   var PEAKS_PER_SEC = 200;
-  var VIEW_SECONDS = 6; // segundos reales visibles en la vista con scroll
+  var VIEW_SECONDS = 6;           // segundos reales visibles en la vista con scroll
+  // colores de las bandas (como la onda de 3 bandas de los programas de DJ): graves, medios, agudos
+  var C_LOW = '#2f6bff', C_MID = '#ffa31a', C_HIGH = '#f4f4f4';
+  var G_MID = 1.5, G_HIGH = 2.6;  // los medios y agudos tienen menos energía: se realzan para que se vean
 
-  // Un pico (valor absoluto máximo de los canales) cada 1/200 s aprox.
+  /* Un pico cada 1/200 s: total y por bandas. Las bandas se separan con filtros sencillos sobre la mezcla mono:
+   * graves < ~200 Hz, agudos > ~2,5 kHz, medios en medio. */
   function computePeaks(buffer) {
-    var sr = buffer.sampleRate;
+    var sr = buffer.sampleRate, len = buffer.length;
     var spp = Math.max(1, Math.floor(sr / PEAKS_PER_SEC));
-    var n = Math.ceil(buffer.length / spp);
-    var peaks = new Float32Array(n);
-    var nc = buffer.numberOfChannels;
-    for (var c = 0; c < nc; c++) {
-      var d = buffer.getChannelData(c);
-      for (var p = 0; p < n; p++) {
-        var s = p * spp, e = Math.min(buffer.length, s + spp), m = peaks[p];
-        for (var i = s; i < e; i++) {
-          var v = d[i] < 0 ? -d[i] : d[i];
-          if (v > m) m = v;
-        }
-        peaks[p] = m;
+    var n = Math.ceil(len / spp);
+    var peaks = new Float32Array(n), low = new Float32Array(n), mid = new Float32Array(n), high = new Float32Array(n);
+    var c0 = buffer.getChannelData(0), c1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : c0;
+    var aL = 1 - Math.exp(-2 * Math.PI * 200 / sr), aH = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+    var l1 = 0, l2 = 0, h1 = 0;
+    for (var p = 0; p < n; p++) {
+      var s = p * spp, e = Math.min(len, s + spp), mp = 0, ml = 0, mm = 0, mh = 0;
+      for (var i = s; i < e; i++) {
+        var x = (c0[i] + c1[i]) * 0.5;
+        l1 += aL * (x - l1); l2 += aL * (l1 - l2);   // paso-bajo de 2 polos: graves
+        h1 += aH * (x - h1);                         // paso-bajo a 2,5 kHz: lo que queda por encima son agudos
+        var a = x < 0 ? -x : x, lo = l2 < 0 ? -l2 : l2, md = h1 - l2, hi = x - h1;
+        if (md < 0) md = -md; if (hi < 0) hi = -hi;
+        if (a > mp) mp = a; if (lo > ml) ml = lo; if (md > mm) mm = md; if (hi > mh) mh = hi;
       }
+      peaks[p] = mp; low[p] = ml; mid[p] = mm; high[p] = mh;
     }
-    return { peaks: peaks, perSec: sr / spp };
+    return { peaks: peaks, perSec: sr / spp, bands: { low: low, mid: mid, high: high } };
   }
 
   // Longitud del bucle en pulsos: 4, 2, 1, 1/2, 1/4…
@@ -41,22 +49,58 @@
     return { w: w, h: h, dpr: dpr };
   }
 
+  /* Dibuja la onda entre t0 y t0 + w·perPx. Con bandas: capa de graves (altura total), encima medios y agudos.
+   * Cada capa es un único trazado (pocas llamadas de dibujo: va fluido en tablet). */
+  var scratch = null;
+  function bars(ctx, deck, color, t0, perPx, w, h, scale) {
+    var per = deck.peaksPerSec, pk = deck.peaks, B = deck.bands, dur = deck.duration;
+    if (!scratch || scratch.length < w * 3) scratch = new Float32Array(w * 3);
+    var S = scratch;
+    for (var x = 0; x < w; x++) {
+      var t = t0 + x * perPx;
+      if (t < 0 || t > dur) { S[x] = S[w + x] = S[2 * w + x] = 0; continue; }
+      var a = Math.floor(t * per), b = Math.max(a + 1, Math.floor((t + perPx) * per)), m = 0, mm = 0, mh = 0;
+      for (var i = a; i < b && i < pk.length; i++) {
+        if (pk[i] > m) m = pk[i];
+        if (B) { if (B.mid[i] > mm) mm = B.mid[i]; if (B.high[i] > mh) mh = B.high[i]; }
+      }
+      S[x] = m; S[w + x] = Math.min(m, mm * G_MID); S[2 * w + x] = Math.min(m, mh * G_HIGH);
+    }
+    var layers = B ? [[0, C_LOW], [1, C_MID], [2, C_HIGH]] : [[0, color]];
+    for (var L = 0; L < layers.length; L++) {
+      var off = layers[L][0] * w;
+      ctx.beginPath();
+      for (var xx = 0; xx < w; xx++) {
+        var v = S[off + xx];
+        if (v <= 0) continue;
+        var bh = Math.max(1, v * h * scale);
+        ctx.rect(xx, (h - bh) / 2, 1, bh);
+      }
+      ctx.fillStyle = layers[L][1];
+      ctx.fill();
+    }
+  }
+
+  // La vista general se dibuja una vez en un lienzo aparte y luego solo se copia (más las marcas).
+  function overviewCache(canvas, deck, color, w, h) {
+    var c = canvas._wf;
+    if (c && c.peaks === deck.peaks && c.bands === deck.bands && c.w === w && c.h === h) return c.img;
+    var img = document.createElement('canvas');
+    img.width = w; img.height = h;
+    bars(img.getContext('2d'), deck, color, 0, deck.duration / w, w, h, 0.95);
+    canvas._wf = { peaks: deck.peaks, bands: deck.bands, w: w, h: h, img: img };
+    return img;
+  }
+
   function drawOverview(canvas, deck, color) {
     var z = fit(canvas), ctx = canvas.getContext('2d'), w = z.w, h = z.h;
     ctx.clearRect(0, 0, w, h);
     if (!deck.buffer || !deck.peaks) return;
-    var dur = deck.duration, peaks = deck.peaks, per = deck.peaksPerSec;
+    var dur = deck.duration;
     var played = Math.floor(deck.position() / dur * w);
-    for (var x = 0; x < w; x++) {
-      var a = Math.floor(x / w * dur * per), b = Math.max(a + 1, Math.floor((x + 1) / w * dur * per));
-      var m = 0;
-      for (var i = a; i < b && i < peaks.length; i++) if (peaks[i] > m) m = peaks[i];
-      var bh = Math.max(1, m * h * 0.95);
-      ctx.fillStyle = color;
-      ctx.globalAlpha = x < played ? 0.35 : 0.9;
-      ctx.fillRect(x, (h - bh) / 2, 1, bh);
-    }
-    ctx.globalAlpha = 1;
+    ctx.drawImage(overviewCache(canvas, deck, color, w, h), 0, 0);
+    ctx.fillStyle = 'rgba(12,13,17,0.6)';               // lo ya reproducido, atenuado
+    ctx.fillRect(0, 0, played, h);
     // bucle
     if (deck.loopStart !== null && deck.loopEnd !== null) {
       var l0 = Math.floor(deck.loopStart / dur * w), l1 = Math.floor(deck.loopEnd / dur * w);
@@ -66,8 +110,13 @@
     // hot cues
     for (var hk = 0; hk < 8; hk++) {
       if (deck.hotcues[hk] === null) continue;
-      ctx.fillStyle = root.Deck ? root.Deck.HOT_COLORS[hk] : '#fff';
+      ctx.fillStyle = root.Deck.HOT_COLORS[hk];
       ctx.fillRect(Math.floor(deck.hotcues[hk] / dur * w), 0, Math.max(2, z.dpr * 1.5), h);
+    }
+    // el "1" de la frase
+    if (deck.downbeat != null) {
+      ctx.fillStyle = '#ff3b3b';
+      ctx.fillRect(Math.floor(deck.downbeat / dur * w), 0, Math.max(2, z.dpr * 1.5), Math.round(h * 0.3));
     }
     // punto cue
     ctx.fillStyle = '#ffb020';
@@ -81,23 +130,11 @@
     var z = fit(canvas), ctx = canvas.getContext('2d'), w = z.w, h = z.h;
     ctx.clearRect(0, 0, w, h);
     if (!deck.buffer || !deck.peaks) return;
-    var pos = deck.position(), rate = deck.rate;
+    var pos = deck.position();
     var span = VIEW_SECONDS * (1 + deck.tempo); // segundos de pista visibles (escala con el tempo, no con el empujón del jog)
     var t0 = pos - span / 2, perPx = span / w;
-    var peaks = deck.peaks, per = deck.peaksPerSec;
 
-    ctx.fillStyle = color;
-    for (var x = 0; x < w; x++) {
-      var t = t0 + x * perPx;
-      if (t < 0 || t > deck.duration) continue;
-      var a = Math.floor(t * per), b = Math.max(a + 1, Math.floor((t + perPx) * per));
-      var m = 0;
-      for (var i = a; i < b && i < peaks.length; i++) if (peaks[i] > m) m = peaks[i];
-      var bh = Math.max(1, m * h * 0.92);
-      ctx.globalAlpha = 0.85;
-      ctx.fillRect(x, (h - bh) / 2, 1, bh);
-    }
-    ctx.globalAlpha = 1;
+    bars(ctx, deck, color, t0, perPx, w, h, 0.92);
 
     // bucle: zona sombreada (verde si está activo) y su longitud en pulsos
     if (deck.loopStart !== null) {
@@ -113,17 +150,29 @@
       }
     }
 
-    // rejilla de pulsos
+    // rejilla: pulsos finos; con el "1" marcado, el primer pulso de cada compás más marcado
     if (deck.bpm) {
-      var period = 60 / deck.bpm;
+      var period = 60 / deck.bpm, db = deck.downbeat;
       var k0 = Math.ceil((t0 - deck.firstBeat) / period);
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
       for (var k = k0; ; k++) {
         var bt = deck.firstBeat + k * period;
         if (bt > t0 + span) break;
         if (bt < 0) continue;
-        var bx = Math.round((bt - t0) / perPx);
-        ctx.fillRect(bx, 0, Math.max(1, z.dpr), h);
+        var bx = Math.round((bt - t0) / perPx), barStart = false;
+        if (db != null) { var kk = Math.round((bt - db) / period); barStart = ((kk % 4) + 4) % 4 === 0; }
+        ctx.fillStyle = barStart ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)';
+        ctx.fillRect(bx, 0, Math.max(1, z.dpr * (barStart ? 2 : 1)), barStart ? h : Math.round(h * 0.18));
+        if (barStart) ctx.fillRect(bx, h - Math.round(h * 0.18), Math.max(1, z.dpr), Math.round(h * 0.18));
+      }
+    }
+    // el "1" de la frase
+    if (deck.downbeat != null) {
+      var dx = Math.round((deck.downbeat - t0) / perPx);
+      if (dx >= -20 && dx <= w) {
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(dx, 0, Math.max(2, z.dpr * 2), h);
+        ctx.font = '800 ' + Math.round(11 * z.dpr) + 'px system-ui, sans-serif';
+        ctx.fillText('1', dx + Math.round(4 * z.dpr), h - Math.round(4 * z.dpr));
       }
     }
 
@@ -134,8 +183,7 @@
       if (ht === null) continue;
       var hx = Math.round((ht - t0) / perPx);
       if (hx < -20 || hx > w + 20) continue;
-      var hc = root.Deck.HOT_COLORS[hk];
-      ctx.fillStyle = hc;
+      ctx.fillStyle = root.Deck.HOT_COLORS[hk];
       ctx.fillRect(hx, 0, Math.max(2, z.dpr * 2), h);
       ctx.fillRect(hx, 0, Math.round(14 * z.dpr), Math.round(13 * z.dpr));
       ctx.fillStyle = '#111';

@@ -40,7 +40,7 @@
       tempo: s.querySelector('.dtempo'), time: s.querySelector('.dtime'),
       remain: s.querySelector('.dremain'),
       ov: s.querySelector('.ov'), wf: s.querySelector('.wf'),
-      half: s.querySelector('.half'), dbl: s.querySelector('.dbl'),
+      half: s.querySelector('.half'), dbl: s.querySelector('.dbl'), one: s.querySelector('.one'),
       last: {}
     };
   });
@@ -60,28 +60,35 @@
   }
 
   // ---- carga de pistas ---------------------------------------------------
+  // Decodifica un audio y calcula onda (por bandas) y BPM. Lo usan LOAD y la importación a la biblioteca.
+  function decodeAnalyze(ab) {
+    var ctx = ensureAudio();
+    if (!ctx) return Promise.reject(new Error('sin Web Audio'));
+    return ctx.decodeAudioData(ab).then(function (buf) {
+      return new Promise(function (resolve) {
+        setTimeout(function () {
+          var wf = Waveform.computePeaks(buf), channels = [];
+          for (var c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c));
+          var analysis = null;
+          try { analysis = Analyze.analyzeBpm(channels, buf.sampleRate); } catch (e) { analysis = null; }
+          resolve({ buffer: buf, wf: wf, analysis: analysis });
+        }, 20);
+      });
+    });
+  }
+
   function loadFile(deck, scr, file) {
     var ctx = ensureAudio();
     if (!ctx) { scr.title.textContent = 'Este navegador no soporta Web Audio'; return; }
     var name = file.name.replace(/\.[^.]+$/, '');
     scr.title.textContent = 'Cargando… ' + name;
     file.arrayBuffer()
-      .then(function (ab) { return ctx.decodeAudioData(ab); })
-      .then(function (buf) {
-        scr.title.textContent = 'Analizando… ' + name;
-        return new Promise(function (resolve) {
-          setTimeout(function () {
-            var wf = Waveform.computePeaks(buf);
-            var channels = [];
-            for (var c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c));
-            var analysis = null;
-            try { analysis = Analyze.analyzeBpm(channels, buf.sampleRate); } catch (e) { analysis = null; }
-            deck.setTrack(name, buf, wf.peaks, wf.perSec, analysis);
-            deck.setTempo(deck.tempo);
-            scr.title.textContent = name;
-            resolve();
-          }, 30);
-        });
+      .then(function (ab) { return decodeAnalyze(ab); })
+      .then(function (r) {
+        deck.setTrack(name, r.buffer, r.wf.peaks, r.wf.perSec, r.analysis);
+        deck.bands = r.wf.bands;
+        deck.setTempo(deck.tempo);
+        scr.title.textContent = name;
       })
       .catch(function () {
         scr.title.textContent = 'No se pudo leer ese archivo (¿es un audio?)';
@@ -112,6 +119,11 @@
   [0, 1].forEach(function (i) {
     // LOAD
     refs.decks[i].load.btn.addEventListener('click', function () {
+      if (LibUI.isBrowsing()) {                         // con la biblioteca abierta, LOAD carga la pista elegida
+        var id = LibUI.selectedId();
+        if (id !== null) { loadFromLibrary(i, id); LibUI.toggleBrowser(false); }
+        return;
+      }
       targetDeck = i; targetSample = null;
       fileInput.click();
     });
@@ -137,6 +149,10 @@
 
     // ½ / ×2
     screens[i].half.addEventListener('click', function () { deck.scaleBpm(0.5); });
+    screens[i].one.addEventListener('click', function () {
+      var db = deck.markDownbeat();
+      if (db !== null) flash('Deck ' + (i + 1) + ': el 1 de la frase queda en ' + fmt(db));
+    });
     screens[i].dbl.addEventListener('click', function () { deck.scaleBpm(2); });
 
     // seek en la vista general
@@ -513,6 +529,93 @@
     navigator.serviceWorker.register('sw.js').catch(function () { /* sin service worker: funciona igual con conexión */ });
   }
 
+  // ---- etapa 7: biblioteca ------------------------------------------------
+  var lastSaved = ['', ''], lastSaveT = 0;
+  function deckSig(d) { return JSON.stringify([d.bpm, d.firstBeat, d.downbeat, d.hotcues]); }
+
+  // Lo que cambies en una pista de la biblioteca (BPM, el "1", hot cues) se guarda solo.
+  function saveDecks() {
+    decks.forEach(function (d, i) {
+      if (d.libId === null) return;
+      var s = deckSig(d);
+      if (s === lastSaved[i]) return;
+      lastSaved[i] = s;
+      Library.update(d.libId, { bpm: d.bpm, firstBeat: d.firstBeat, downbeat: d.downbeat, hotcues: d.hotcues.slice() })
+        .catch(function () { /* la pista se borró: nada que guardar */ });
+    });
+  }
+
+  function loadFromLibrary(i, id) {
+    var deck = decks[i], scr = screens[i], ctx = ensureAudio();
+    if (!ctx) return;
+    scr.title.textContent = 'Cargando…';
+    Promise.all([Library.get(id), Library.audio(id), Library.wave(id)]).then(function (r) {
+      var meta = r[0], blob = r[1], wave = r[2];
+      if (!meta || !blob) throw new Error('no está');
+      return blob.arrayBuffer().then(function (ab) { return ctx.decodeAudioData(ab); }).then(function (buf) {
+        if (!wave) wave = Waveform.computePeaks(buf);
+        deck.setTrack(meta.title, buf, wave.peaks, wave.perSec, meta.bpm ? { bpm: meta.bpm, firstBeat: meta.firstBeat } : null);
+        deck.bands = wave.bands || null;
+        deck.libId = id;
+        deck.downbeat = meta.downbeat;
+        if (meta.hotcues) deck.hotcues = meta.hotcues.slice();
+        if (meta.downbeat != null) deck.cuePoint = deck.pos = meta.downbeat;   // el cue empieza en el "1"
+        deck.setTempo(deck.tempo);
+        lastSaved[i] = deckSig(deck);
+        scr.title.textContent = (meta.artist ? meta.artist + ' — ' : '') + meta.title;
+      });
+    }).catch(function () { scr.title.textContent = 'No se pudo cargar de la biblioteca'; });
+  }
+
+  LibUI.init(document.getElementById('screen'), {
+    decodeAnalyze: decodeAnalyze,
+    loadToDeck: loadFromLibrary,
+    flash: function (m) { flash(m); },
+    onMetaChange: function (id, patch) {
+      decks.forEach(function (d, i) {
+        if (d.libId !== id) return;
+        if (patch.bpm) d.bpm = patch.bpm;
+        if (patch.title !== undefined || patch.artist !== undefined) {
+          LibUI.refresh().then(function () {
+            Library.get(id).then(function (m) { if (m) screens[i].title.textContent = (m.artist ? m.artist + ' — ' : '') + m.title; });
+          });
+        }
+        lastSaved[i] = deckSig(d);
+      });
+    },
+    onRemoved: function (id) { decks.forEach(function (d) { if (d.libId === id) d.libId = null; }); }
+  });
+
+  refs.libBtn.btn.addEventListener('click', function () { LibUI.openManager(); });
+
+  // BROWSE: arrastrar arriba/abajo = girar (un paso cada 16 px); tocar sin mover = abrir/cerrar la lista
+  (function () {
+    var dial = refs.browseDial, ptr = null, y0 = 0, acc = 0, moved = false, ang = 0;
+    dial.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      try { dial.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
+      ptr = e.pointerId; y0 = e.clientY; acc = 0; moved = false;
+    });
+    dial.addEventListener('pointermove', function (e) {
+      if (e.pointerId !== ptr) return;
+      acc += e.clientY - y0; y0 = e.clientY;
+      while (Math.abs(acc) >= 16) {
+        var n = acc > 0 ? 1 : -1;                          // hacia abajo = siguiente pista
+        acc -= n * 16; moved = true;
+        if (!LibUI.isBrowsing()) LibUI.toggleBrowser(true);
+        LibUI.step(n);
+        ang += n * 18; refs.browseInd.style.transform = 'rotate(' + ang + 'deg)';
+      }
+    });
+    function up(e) {
+      if (e.pointerId !== ptr) return;
+      ptr = null;
+      if (!moved) LibUI.toggleBrowser();
+    }
+    dial.addEventListener('pointerup', up);
+    dial.addEventListener('pointercancel', function () { ptr = null; });
+  })();
+
   // mezclador: guardan la posición del control y, si el audio ya está en marcha, la aplican
   refs.onTrim = function (i, v) { mixState.trim[i] = v; if (audio.mixer) audio.mixer.setTrim(i, v); };
   refs.onEq = function (i, band, v) { mixState.eq[i][band] = v; if (audio.mixer) audio.mixer.setEq(i, band, v); };
@@ -522,7 +625,7 @@
   refs.onMaster = function (v) { mixState.master = v; if (audio.mixer) audio.mixer.setMaster(v); };
 
   // asa para depurar desde la consola del navegador
-  window.MesaDJ = { audio: audio, decks: decks, mixState: mixState, padMode: padMode, fxState: fxState };
+  window.MesaDJ = { audio: audio, decks: decks, mixState: mixState, padMode: padMode, fxState: fxState, loadFromLibrary: loadFromLibrary };
 
   // ---- bucle de dibujo ---------------------------------------------------
   var jogAngle = [null, null], ringPct = [null, null], lastStatus = 0;
@@ -572,6 +675,7 @@
     }
     applyBeatFx();
     updateFxInfo();
+    if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }
     if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;
       var c = audio.ctx;

@@ -32,6 +32,9 @@
     this.loopActive = false;
     this._grainT = -1;
     this.hotcues = [null, null, null, null, null, null, null, null]; // 8 hot cues (s de pista)
+    this.downbeat = null;     // el "1" de la frase (s de pista), marcado por el usuario
+    this.libId = null;        // id en la biblioteca (null = cargada desde un archivo suelto)
+    this.bands = null;        // onda por bandas (graves, medios, agudos)
     this._roll = null;        // roll activo (PAD FX): posición y momento en que empezó
     this._returnPos = 0;      // adónde vuelve la pista al soltar CUE o un hot cue en vista previa
   }
@@ -123,6 +126,9 @@
     this.loopActive = false;
     this.hotcues = [null, null, null, null, null, null, null, null];
     this._roll = null;
+    this.downbeat = null;
+    this.libId = null;
+    this.bands = null;
   };
 
   Deck.prototype.play = function () {
@@ -417,6 +423,14 @@
     this.loopStart = r.ls; this.loopEnd = r.le; this.loopActive = r.la;
     if (this.playing) this._startSource(Math.min(slip, this.buffer.duration));
     else this.pos = Math.min(slip, this.buffer.duration);
+  };
+
+  // Marca el "1" de la frase en el pulso más cercano a la posición actual.
+  Deck.prototype.markDownbeat = function () {
+    if (!this.buffer) return null;
+    var p = this.position();
+    this.downbeat = this.bpm ? this.beatSnap(p) : p;
+    return this.downbeat;
   };
 
   var api = Deck;

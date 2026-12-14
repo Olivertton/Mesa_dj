@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 6
+# Mesa DJ · etapa 7
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -53,6 +53,15 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **AURIC.**: se oye lo que sonaría en los auriculares de la mesa: **MIX** reparte entre CUE (izquierda) y MASTER (derecha), con el centro al máximo en los dos, y **LEVEL** sube el volumen.
   - **SPLIT**: truco de "cable divisor": oreja izquierda = solo el CUE, oreja derecha = solo el master (los dos en mono). Es lo mejor para practicar a oído la mezcla con una sola salida, porque oyes la pista que preparas en una oreja y lo que sale a la sala en la otra.
   - **CUE** de cada canal: manda ese canal a los auriculares, después de EQ y CFX y antes del fader (puedes oírlo con el fader abajo). El **CUE del master** fuerza que el master suene en los auriculares aunque MIX esté hacia CUE.
+- **Biblioteca** (botón **BIBLIOTECA** en la pantalla central):
+  - **+ Importar**: elige uno o varios audios. Se guarda una copia dentro de la app (ocupa espacio en la tablet; los originales puedes conservarlos o no). Se leen título, artista y género del mp3 y se analiza el BPM una sola vez. Importar dos veces el mismo archivo no lo duplica.
+  - Buscar (título, artista, género o etiqueta), filtrar por género y por BPM mínimo/máximo, ordenar por recientes, BPM, título, artista o valoración.
+  - Toca una pista para editar título, artista, género, **etiquetas** (p. ej. "warm-up, peak, oscuro"), **valoración** (estrellas) y corregir el BPM (½ / ×2). Desde ahí también se carga en un deck o se borra (doble toque).
+  - Se guardan solos, por pista: BPM, el **"1"** de la frase y los **hot cues**. Al volver a cargarla, el cue queda en el "1".
+  - El filtro que dejes puesto es la "lista" que verás al pinchar.
+- **BROWSE + LOAD** (como en la mesa): toca BROWSE para abrir la lista sobre las ondas; arrastra el selector arriba o abajo para recorrerla (girarlo); **LOAD** del deck carga la elegida. Con la lista cerrada, LOAD abre el selector de archivos como antes (esas pistas sueltas no se guardan en la biblioteca).
+- **Botón 1** (pantalla de cada deck, en rojo): marca el "1" de la frase en el pulso más cercano. En la onda sale una línea roja con un "1" y, a partir de ahí, el primer pulso de cada compás se ve más marcado.
+- **Onda por colores**: graves en azul, medios en naranja y agudos en blanco, como la onda de 3 bandas de los programas de DJ. Así ves de un vistazo dónde está el bombo, dónde entra el bajo o un break sin graves.
 - **BEAT FX** (columna derecha del mezclador):
   - **1 / 2 / 1&2**: a qué canal se aplica. El efecto va después del fader de canal y antes del crossfader, como en la mesa (no se oye por el CUE).
   - **▼ ▲**: elige el efecto: ECHO, REVERB, FLANGER, FILTER (barrido de filtro) y TRANS (cortes rítmicos).
@@ -62,7 +71,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
-Los controles **atenuados** (MIC LEVEL, SMART CFX, SMART FADER y el selector BROWSE) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
+Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
 
 ## Hoja de ruta
 1. **Hecho:** panel completo, cargar, play, cue, tempo, BPM, waveform y rejilla de pulsos.
@@ -71,6 +80,9 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX, SMART FADER y el selector BRO
 4. **Hecho:** jogs (pitch bend y búsqueda), SYNC (+ SHIFT para el rango de tempo) y bucles.
 5. **Hecho:** pads (hot cues, beat jump, beat loop, sampler) y escucha por auriculares (CUE, MIX, LEVEL, salida SPLIT).
 6. **Hecho:** Beat FX, PAD FX (con roll y *slip*) y app instalable que funciona sin conexión.
+7. **Hecho:** biblioteca local (importar, etiquetas, filtros, BPM, el "1" y hot cues guardados), BROWSE + LOAD y onda por colores.
+8. Scratch real en el plato (hacia atrás también) con pitch bend en el anillo, y contador de compases y frases.
+9. Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas de transiciones.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -79,6 +91,9 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX, SMART FADER y el selector BRO
 | `engine.js` | Motor de audio de un deck: play, pausa, cue, tempo, seek, jog, SYNC, bucles, hot cues y beat jump |
 | `mixer.js` | Mezclador: trim, EQ, CFX, fader de canal, crossfader, master, enrutado de auriculares, limitador y vúmetro |
 | `sampler.js` | Sampler de 8 huecos |
+| `id3.js` | Lee título, artista y género de los mp3 |
+| `library.js` | Biblioteca guardada en el dispositivo (IndexedDB) |
+| `libui.js` | Gestor de la biblioteca y lista de BROWSE |
 | `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
 | `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |
 | `waveform.js` | Cálculo y dibujo de las ondas |
@@ -94,7 +109,8 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX, SMART FADER y el selector BRO
 - Una tablet saca el audio por un solo dispositivo: los auriculares de la mesa real son una salida aparte, aquí se simulan con los modos AURIC. y SPLIT.
 - Los efectos con oscilación (FLANGER, FILTER, TRANS) siguen el tempo pero no arrancan alineados con el compás; el eco sí cae a pulso.
 - La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
-- Los hot cues no se guardan: al cargar otra pista o recargar la página se pierden.
+- Los hot cues y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
+- La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra. Aún no hay exportar/importar copia de seguridad.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

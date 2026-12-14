@@ -36,7 +36,7 @@ html, body {
 
 /* ---------- pantalla (formas de onda) ---------- */
 #screen {
-  display: grid; grid-template-columns: 1.07fr 1fr 1.07fr; gap: 0.6vw; min-height: 0;
+  position: relative; display: grid; grid-template-columns: 1.07fr 1fr 1.07fr; gap: 0.6vw; min-height: 0;
 }
 .dscreen {
   display: grid; grid-template-rows: auto 18% minmax(0, 1fr); gap: 3px;
@@ -58,7 +58,7 @@ html, body {
 .dbpm small { color: var(--dim); margin-left: 2px; font-size: .7em; }
 .dtempo, .dtime, .dremain { font-variant-numeric: tabular-nums; color: var(--dim); }
 .dtime { color: var(--txt); }
-.half, .dbl {
+.one, .half, .dbl {
   background: var(--ctl); color: var(--txt); border: 1px solid var(--line); border-radius: 5px;
   font-size: .9em; padding: 0 .45em; height: 1.7em; touch-action: manipulation;
 }
@@ -212,3 +212,57 @@ html, body {
 .fxinfo.off { color: var(--dim); }
 .fxrow { display: flex; gap: 4px; }
 .m-xf { padding: 0 6%; }
+
+/* ---------- etapa 7: biblioteca ---------- */
+.srow { display: flex; gap: 6px; justify-content: center; }
+.one { background: #3a1416 !important; border-color: #ff3b3b !important; }
+.browse .kdial { cursor: ns-resize; touch-action: none; }
+.browser {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  background: #0c0d11f2; border: 1px solid var(--accent); border-radius: 8px; padding: 4px 6px; min-height: 0;
+}
+.browser[hidden], .libmgr[hidden] { display: none; }
+.br-head { font-size: clamp(8px, 1.5vh, 12px); color: var(--accent); font-weight: 600; padding: 2px 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-list, .lm-list { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.br-row, .lm-row {
+  display: grid; grid-template-columns: 2.2fr 1.4fr 1fr .6fr .8fr 1.2fr; gap: 8px; align-items: center;
+  padding: 3px 6px; border-radius: 4px; font-size: clamp(9px, 1.8vh, 14px); cursor: pointer;
+}
+.br-row span, .lm-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-row .c-b, .lm-row .c-b { text-align: right; font-variant-numeric: tabular-nums; }
+.br-row .c-r, .lm-row .c-r { color: var(--accent); letter-spacing: -1px; }
+.br-row .c-a, .br-row .c-g, .br-row .c-tg, .lm-row .c-a, .lm-row .c-g, .lm-row .c-tg { color: var(--dim); }
+.br-row:nth-child(odd), .lm-row:nth-child(odd) { background: #ffffff08; }
+.br-row.sel, .lm-row.sel { background: #3b2b17; outline: 1px solid var(--accent); }
+.libmgr {
+  position: fixed; inset: 0; z-index: 50; background: var(--bg, #0b0c10); color: var(--txt);
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; font-size: clamp(11px, 2vh, 15px);
+}
+.lm-head { display: flex; align-items: center; gap: 12px; }
+.lm-head b { font-size: 1.3em; letter-spacing: .05em; }
+.lm-count { color: var(--dim); }
+.lm-prog { flex: 1 1 auto; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.lm-in {
+  background: var(--ctl); color: var(--txt); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 8px; font: inherit; min-width: 0;
+}
+.lm-in.grow { flex: 1 1 200px; }
+.lm-in.num { width: 6.5em; }
+.lm-btn {
+  background: var(--ctl); color: var(--txt); border: 1px solid #3a3f4c; border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.lm-btn.acc { background: var(--accent); color: #111; border-color: var(--accent); }
+.lm-btn.danger { border-color: #ff4b4b; color: #ff7b7b; }
+.lm-btn.sm { padding: 2px 8px; }
+.lm-body { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; flex: 1 1 auto; min-height: 0; }
+.lm-list { background: var(--plate); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.lm-edit { background: var(--plate); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.lm-f { display: flex; flex-direction: column; gap: 3px; }
+.lm-f > span { color: var(--dim); font-size: .85em; }
+.lm-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lm-line small { color: var(--dim); }
+.lm-stars span { font-size: 1.5em; color: #444; cursor: pointer; padding-right: 4px; }
+.lm-stars span.on { color: var(--accent); }
+.lm-empty { color: var(--dim); padding: 12px; }
+.lm-file { color: var(--dim); word-break: break-all; }

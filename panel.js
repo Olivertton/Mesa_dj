@@ -14,6 +14,7 @@
         '<span class="dtempo">+0.0%</span>' +
         '<span class="dtime">0:00.0</span>' +
         '<span class="dremain">-0:00</span>' +
+        '<button type="button" class="one" title="Marcar aquí el 1 de la frase">1</button>' +
         '<button type="button" class="half" title="Dividir BPM entre 2">½</button>' +
         '<button type="button" class="dbl" title="Multiplicar BPM por 2">×2</button>' +
       '</div>' +
@@ -147,7 +148,11 @@
     refs.load1 = UI.button({ label: 'LOAD', sub: '', cls: 'load' });
     refs.load2 = UI.button({ label: 'LOAD', sub: '', cls: 'load' });
     top.appendChild(refs.load1.el);
-    top.appendChild(UI.knob({ label: '', sub: 'BACK', min: 0, max: 1, def: 0.5, cls: 'browse', pending: true }).el);
+    // BROWSE: encoder sin fin (gira para recorrer la biblioteca, pulsa para abrirla o cerrarla)
+    var bw = el('div', 'ctl knob browse'), bd = el('div', 'kdial'), bi = el('i', 'kind');
+    bd.appendChild(bi); bw.appendChild(bd); bw.appendChild(el('span', 'sub', 'BROWSE'));
+    refs.browseDial = bd; refs.browseInd = bi;
+    top.appendChild(bw);
     top.appendChild(refs.load2.el);
     m.appendChild(top);
 
@@ -235,10 +240,13 @@
     var refs = { decks: [], cueBtns: [] };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 6 · audio sin iniciar</div>' +
+    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 7 · audio sin iniciar</div>' +
                     '<div class="fxinfo">BEAT FX · ECHO · 1</div>';
+    var srow = el('div', 'srow');
     refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar' });
-    mid.appendChild(refs.outBtn.el);
+    refs.libBtn = UI.button({ label: 'BIBLIOTECA', cls: 'outmode', sub: 'importar y ordenar' });
+    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.libBtn.el);
+    mid.appendChild(srow);
     screenRoot.appendChild(mid);
     screenRoot.appendChild(screenDeck(2));
 
