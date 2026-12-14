@@ -88,7 +88,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
-El único control **atenuado** es MIC LEVEL (micrófono) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
+El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para que el panel se parezca a la mesa, pero aquí no hace nada.
 
 ## Hoja de ruta
 1. **Hecho:** panel completo, cargar, play, cue, tempo, BPM, waveform y rejilla de pulsos.
