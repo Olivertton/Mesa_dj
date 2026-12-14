@@ -109,7 +109,11 @@
 
     // PLAY / CUE
     var deck = decks[i], ui = refs.decks[i];
-    ui.play.btn.addEventListener('pointerdown', function () { deck.playButton(); });
+    ui.play.btn.addEventListener('pointerdown', function () {
+      // con SYNC activo y el otro deck sonando, arranca alineado con sus pulsos
+      if (!deck.playing && deck.syncTo && deck.syncTo.playing) deck.alignTo(deck.syncTo);
+      deck.playButton();
+    });
     ui.cue.btn.addEventListener('pointerdown', function () { deck.cueDown(); });
     ui.cue.btn.addEventListener('pointerup', function () { deck.cueUp(); });
     ui.cue.btn.addEventListener('pointercancel', function () { deck.cueUp(); });
@@ -144,7 +148,110 @@
   });
 
   // fader de tempo → deck
-  refs.onTempo = function (i, v) { decks[i].setTempo(v); };
+  refs.onTempo = function (i, v) { decks[i].syncTo = null; decks[i].setTempo(v); }; // mover el fader a mano apaga SYNC
+
+  // ---- etapa 4: SHIFT, SYNC, jog y bucles ----------------------------------
+  var shift = [false, false], jogMoveT = [0, 0], flashUntil = 0;
+
+  // Mensaje breve en la pantalla central (se sustituye al cabo de unos segundos).
+  function flash(msg) { refs.status.textContent = msg; flashUntil = performance.now() + 3500; }
+
+  function rangeLabel(i) {
+    refs.decks[i].tempoLbl.textContent = 'TEMPO ±' + Math.round(decks[i].tempoRange * 100) + '%';
+  }
+
+  // Cambia el rango del fader de tempo; el fader conserva su posición física, así que el tempo cambia.
+  function setRange(i, r) {
+    var d = decks[i], ui = refs.decks[i];
+    d.tempoRange = r;
+    ui.tempo.setRange(-r, r);
+    d.setTempo(ui.tempo.get());
+    rangeLabel(i);
+  }
+
+  // Pone un tempo concreto (lo usa SYNC) y mueve el fader; amplía el rango si hace falta.
+  function setTempoValue(i, t) {
+    var d = decks[i], ui = refs.decks[i];
+    if (Math.abs(t) > d.tempoRange) {
+      var fit = Deck.RANGES.filter(function (r) { return r >= Math.abs(t); })[0];
+      if (!fit) return false;
+      d.tempoRange = fit; ui.tempo.setRange(-fit, fit); rangeLabel(i);
+    }
+    d.setTempo(t);
+    ui.tempo.set(d.tempo);
+    return true;
+  }
+
+  function syncPress(i) {
+    var d = decks[i], other = decks[1 - i];
+    if (shift[i]) {                                  // SHIFT + SYNC: cambia el rango del fader de tempo
+      setRange(i, Deck.RANGES[(Deck.RANGES.indexOf(d.tempoRange) + 1) % Deck.RANGES.length]);
+      var need = d.syncTo ? d.syncTempoFor(d.syncTo) : null;
+      if (need !== null && Math.abs(need) > d.tempoRange) d.syncTo = null; // ya no cabe: SYNC se apaga
+      flash('Rango de tempo del deck ' + (i + 1) + ': ±' + Math.round(d.tempoRange * 100) + ' %');
+      return;
+    }
+    if (d.syncTo) { d.syncTo = null; return; }       // segunda pulsación: SYNC apagado
+    var t = d.buffer && other.buffer ? d.syncTempoFor(other) : null;
+    if (t === null) { flash('SYNC: carga una pista (con BPM) en cada deck'); return; }
+    if (!setTempoValue(i, t)) { flash('SYNC: los BPM están demasiado lejos (máx. ±16 %)'); return; }
+    if (other.syncTo === d) other.syncTo = null;     // dos decks no pueden seguirse a la vez
+    d.syncTo = other;
+    if (d.playing && other.playing) d.alignTo(other); // además del BPM, alinea los pulsos
+  }
+
+  // Con SYNC activo, el deck sigue al maestro aunque este cambie de tempo.
+  function followSync(i) {
+    var d = decks[i];
+    if (!d.syncTo) return;
+    var t = d.syncTempoFor(d.syncTo);
+    if (t !== null && Math.abs(t - d.tempo) > 0.0002 && !setTempoValue(i, t)) d.syncTo = null;
+  }
+
+  function setupDeck(i) {
+    var d = decks[i], ui = refs.decks[i];
+    ui.shift.btn.addEventListener('pointerdown', function () { shift[i] = true; ui.shift.setOn(true); });
+    function shiftUp() { shift[i] = false; ui.shift.setOn(false); }
+    ui.shift.btn.addEventListener('pointerup', shiftUp);
+    ui.shift.btn.addEventListener('pointercancel', shiftUp);
+
+    ui.sync.btn.addEventListener('pointerdown', function () { syncPress(i); });
+    ui.bIn.btn.addEventListener('pointerdown', function () { d.loopInPress(); });
+    ui.bOut.btn.addEventListener('pointerdown', function () { d.loopOutPress(); });
+    ui.bLoop4.btn.addEventListener('pointerdown', function () { d.loop4Press(); });
+    ui.bHalf.btn.addEventListener('pointerdown', function () { d.loopScale(0.5); });
+    ui.bDouble.btn.addEventListener('pointerdown', function () { d.loopScale(2); });
+
+    // Jog: sonando, girarlo empuja (pitch bend: más rápido en sentido horario); en pausa, busca y deja oír un fragmento.
+    var jog = ui.jog, ptr = null, lastAng = 0, lastT = 0, omega = 0;
+    function ang(e) {
+      var r = jog.getBoundingClientRect();
+      return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    }
+    jog.addEventListener('pointerdown', function (e) {
+      if (ptr !== null || !d.buffer) return;
+      e.preventDefault();
+      try { jog.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
+      ptr = e.pointerId; lastAng = ang(e); lastT = performance.now(); omega = 0;
+    });
+    jog.addEventListener('pointermove', function (e) {
+      if (e.pointerId !== ptr) return;
+      var a = ang(e), t = performance.now(), da = a - lastAng;
+      if (da > 180) da -= 360; else if (da < -180) da += 360;
+      var dt = Math.max(1, t - lastT) / 1000;
+      lastAng = a; lastT = t; jogMoveT[i] = t;
+      if (d.playing) {
+        omega = 0.5 * omega + 0.5 * (da / dt);                 // °/s; positivo = sentido horario
+        d.setBend(Math.max(-0.2, Math.min(0.2, omega / 3000)));
+      } else {
+        d.scrub(da / 200 * (shift[i] ? 10 : 1));               // 200°/s = 1 s de pista (el plato gira a 33⅓ rpm); SHIFT = búsqueda rápida
+      }
+    });
+    function jogEnd(e) { if (e.pointerId === ptr) ptr = null; }
+    jog.addEventListener('pointerup', jogEnd);
+    jog.addEventListener('pointercancel', jogEnd);
+  }
+  [0, 1].forEach(setupDeck);
 
   // mezclador: guardan la posición del control y, si el audio ya está en marcha, la aplican
   refs.onTrim = function (i, v) { mixState.trim[i] = v; if (audio.mixer) audio.mixer.setTrim(i, v); };
@@ -188,6 +295,11 @@
       }
 
       updateVu(i);
+      followSync(i);
+      // el empujón del jog se apaga solo en cuanto el dedo deja de moverse
+      if (d.bend !== 0 && now - jogMoveT[i] > 70) { var bb = d.bend * 0.6; d.setBend(Math.abs(bb) < 0.002 ? 0 : bb); }
+      ui.sync.setOn(!!d.syncTo);
+      ui.bIn.setOn(d.loopActive); ui.bOut.setOn(d.loopActive); ui.bLoop4.setOn(d.loopActive);
       ui.play.setOn(d.playing);
       ui.cue.setOn(d.cuePreview || (d.buffer && !d.playing && Math.abs(d.pos - d.cuePoint) < 0.02));
 
@@ -197,7 +309,7 @@
       var pct = dur ? Math.round(pos / dur * 1000) / 10 : 0;
       if (pct !== ringPct[i]) { ringPct[i] = pct; ui.jog.style.setProperty('--p', pct + '%'); }
     }
-    if (now - lastStatus > 1000) {
+    if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;
       var c = audio.ctx;
       if (!c) refs.status.textContent = 'Toca LOAD para empezar';

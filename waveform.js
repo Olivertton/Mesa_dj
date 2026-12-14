@@ -26,6 +26,13 @@
     return { peaks: peaks, perSec: sr / spp };
   }
 
+  // Longitud del bucle en pulsos: 4, 2, 1, 1/2, 1/4…
+  function beatsLabel(b) {
+    if (!b) return '';
+    if (b >= 1) return String(Math.round(b * 10) / 10);
+    return '1/' + Math.round(1 / b);
+  }
+
   function fit(canvas) {
     var dpr = window.devicePixelRatio || 1;
     var w = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -50,6 +57,12 @@
       ctx.fillRect(x, (h - bh) / 2, 1, bh);
     }
     ctx.globalAlpha = 1;
+    // bucle
+    if (deck.loopStart !== null && deck.loopEnd !== null) {
+      var l0 = Math.floor(deck.loopStart / dur * w), l1 = Math.floor(deck.loopEnd / dur * w);
+      ctx.fillStyle = deck.loopActive ? 'rgba(60,220,120,0.45)' : 'rgba(255,255,255,0.18)';
+      ctx.fillRect(l0, 0, Math.max(2, l1 - l0), h);
+    }
     // punto cue
     ctx.fillStyle = '#ffb020';
     ctx.fillRect(Math.floor(deck.cuePoint / dur * w), 0, Math.max(1, z.dpr), h);
@@ -63,7 +76,7 @@
     ctx.clearRect(0, 0, w, h);
     if (!deck.buffer || !deck.peaks) return;
     var pos = deck.position(), rate = deck.rate;
-    var span = VIEW_SECONDS * rate;           // segundos de pista visibles (escala con el tempo)
+    var span = VIEW_SECONDS * (1 + deck.tempo); // segundos de pista visibles (escala con el tempo, no con el empujón del jog)
     var t0 = pos - span / 2, perPx = span / w;
     var peaks = deck.peaks, per = deck.peaksPerSec;
 
@@ -79,6 +92,20 @@
       ctx.fillRect(x, (h - bh) / 2, 1, bh);
     }
     ctx.globalAlpha = 1;
+
+    // bucle: zona sombreada (verde si está activo) y su longitud en pulsos
+    if (deck.loopStart !== null) {
+      var lx = (deck.loopStart - t0) / perPx, rx = deck.loopEnd !== null ? (deck.loopEnd - t0) / perPx : lx;
+      ctx.fillStyle = deck.loopActive ? 'rgba(60,220,120,0.25)' : 'rgba(255,255,255,0.10)';
+      if (rx > lx) ctx.fillRect(Math.max(0, lx), 0, Math.min(w, rx) - Math.max(0, lx), h);
+      ctx.fillStyle = deck.loopActive ? '#3cdc78' : '#aaa';
+      ctx.fillRect(Math.round(lx), 0, Math.max(1, z.dpr), h);
+      if (deck.loopEnd !== null) ctx.fillRect(Math.round(rx), 0, Math.max(1, z.dpr), h);
+      if (deck.loopActive) {
+        ctx.font = '600 ' + Math.round(11 * z.dpr) + 'px system-ui, sans-serif';
+        ctx.fillText('LOOP ' + beatsLabel(deck.loopBeats()), Math.round(6 * z.dpr), Math.round(14 * z.dpr));
+      }
+    }
 
     // rejilla de pulsos
     if (deck.bpm) {

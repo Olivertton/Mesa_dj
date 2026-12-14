@@ -28,15 +28,19 @@
 
     // fila superior
     var top = el('div', 'd-top');
-    top.appendChild(UI.button({ label: 'IN', sub: 'IN ADJ', cls: 'round', pending: true }).el);
-    top.appendChild(UI.button({ label: 'OUT', sub: 'OUT ADJ', cls: 'round', pending: true }).el);
-    top.appendChild(UI.button({ label: '4 BEAT', sub: 'ACTIVE', cls: 'round', pending: true }).el);
+    d.bIn = UI.button({ label: 'IN', sub: 'IN ADJ', cls: 'round' });
+    d.bOut = UI.button({ label: 'OUT', sub: 'OUT ADJ', cls: 'round' });
+    d.bLoop4 = UI.button({ label: '4 BEAT', sub: 'ACTIVE', cls: 'round' });
+    top.appendChild(d.bIn.el); top.appendChild(d.bOut.el); top.appendChild(d.bLoop4.el);
     var call = el('div', 'callgrp');
-    call.appendChild(UI.button({ label: '◄', sub: '1/2X · DEL', cls: 'small', pending: true }).el);
+    d.bHalf = UI.button({ label: '◄', sub: '1/2X · DEL', cls: 'small' });
+    d.bDouble = UI.button({ label: '►', sub: '2X · MEMORY', cls: 'small' });
+    call.appendChild(d.bHalf.el);
     call.appendChild(el('span', 'calltxt', 'CUE/LOOP CALL'));
-    call.appendChild(UI.button({ label: '►', sub: '2X · MEMORY', cls: 'small', pending: true }).el);
+    call.appendChild(d.bDouble.el);
     top.appendChild(call);
-    top.appendChild(UI.button({ label: 'SYNC', sub: 'TEMPO RANGE', cls: 'round sync', pending: true }).el);
+    d.sync = UI.button({ label: 'SYNC', sub: 'TEMPO RANGE', cls: 'round sync' });
+    top.appendChild(d.sync.el);
     root.appendChild(top);
 
     // jog
@@ -53,7 +57,8 @@
     // fila inferior
     var bot = el('div', 'd-bottom');
     var tr = el('div', 'transport');
-    tr.appendChild(UI.button({ label: 'SHIFT', cls: 'shift', pending: true }).el);
+    d.shift = UI.button({ label: 'SHIFT', cls: 'shift' });
+    tr.appendChild(d.shift.el);
     d.cue = UI.button({ label: 'CUE', cls: 'big cue' });
     d.play = UI.button({ label: '▶ ❚❚', sub: 'PLAY / PAUSE', cls: 'big play' });
     tr.appendChild(d.cue.el);
@@ -79,7 +84,8 @@
     tempoCol.appendChild(el('span', 'tmark', '–'));
     tempoCol.appendChild(d.tempo.el);
     tempoCol.appendChild(el('span', 'tmark', '+'));
-    tempoCol.appendChild(el('span', 'sub', 'TEMPO'));
+    d.tempoLbl = el('span', 'sub', 'TEMPO ±' + Math.round(tempoRange() * 100) + '%');
+    tempoCol.appendChild(d.tempoLbl);
     bot.appendChild(tempoCol);
     root.appendChild(bot);
 
@@ -197,7 +203,7 @@
     var refs = { decks: [] };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 3 · audio sin iniciar</div>' +
+    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 4 · audio sin iniciar</div>' +
                     '<div class="legend">Controles atenuados = próximas etapas</div>';
     screenRoot.appendChild(mid);
     screenRoot.appendChild(screenDeck(2));

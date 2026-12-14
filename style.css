@@ -118,6 +118,7 @@ html, body {
   padding: 4.5%;
 }
 .d1 .jog { --c: var(--d1); } .d2 .jog { --c: var(--d2); }
+.jog { touch-action: none; cursor: grab; }
 .jring { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px #0006; }
 .jplat {
   position: relative; width: 100%; height: 100%; border-radius: 50%;

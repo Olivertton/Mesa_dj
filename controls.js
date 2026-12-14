@@ -135,7 +135,15 @@
     track.addEventListener('pointercancel', end);
     if (o.pending) wrap.classList.add('pending');
     render();
-    return { el: wrap, get: function () { return v; }, set: function (nv) { set(nv, false); } };
+    return {
+      el: wrap, get: function () { return v; }, set: function (nv) { set(nv, false); },
+      // cambia el rango conservando la posición física del control (como un fader real con otro recorrido)
+      setRange: function (nmin, nmax) {
+        var f = (v - min) / (max - min);
+        min = nmin; max = nmax; v = min + f * (max - min);
+        render();
+      }
+    };
   }
 
   root.UI = { el: el, button: button, knob: knob, fader: fader };

@@ -24,9 +24,17 @@
     this.firstBeat = 0;
     this.peaks = null;
     this.peaksPerSec = 0;
+    this.bend = 0;            // empujón temporal del jog (fracción: 0.05 = +5 %)
+    this.tempoRange = TEMPO_RANGE; // el fader de tempo llega a ±este valor (SHIFT + SYNC lo cambia)
+    this.syncTo = null;       // deck maestro al que sigue este deck (SYNC activado)
+    this.loopStart = null;    // bucle: entrada y salida (s de pista)
+    this.loopEnd = null;
+    this.loopActive = false;
+    this._grainT = -1;
   }
 
   Deck.TEMPO_RANGE = TEMPO_RANGE;
+  Deck.RANGES = [0.06, 0.08, 0.10, 0.16]; // rangos del fader de tempo
 
   Deck.prototype.init = function (ctx, destination) {
     this.ctx = ctx;
@@ -35,7 +43,7 @@
   };
 
   Object.defineProperty(Deck.prototype, 'rate', {
-    get: function () { return 1 + this.tempo; }
+    get: function () { return (1 + this.tempo) * (1 + this.bend); }
   });
 
   Object.defineProperty(Deck.prototype, 'duration', {
@@ -46,11 +54,13 @@
     if (!this.buffer) return 0;
     if (!this.playing) return this.pos;
     var p = this.anchorPos + (this.ctx.currentTime - this.anchorT) * this.rate;
+    // con un bucle activo la reproducción da vueltas entre la entrada y la salida
+    if (this.loopActive && p >= this.loopEnd) p = this.loopStart + (p - this.loopStart) % (this.loopEnd - this.loopStart);
     return Math.min(p, this.buffer.duration);
   };
 
   Deck.prototype.currentBpm = function () {
-    return this.bpm ? this.bpm * this.rate : 0;
+    return this.bpm ? this.bpm * (1 + this.tempo) : 0; // el empujón del jog no cuenta: es temporal
   };
 
   Deck.prototype._stopSource = function () {
@@ -70,9 +80,12 @@
       this.pos = this.buffer ? this.buffer.duration : 0;
       return;
     }
+    // con bucle activo, un arranque pasado de la salida se coloca dentro del bucle
+    if (this.loopActive && pos >= this.loopEnd) pos = this.loopStart + (pos - this.loopStart) % (this.loopEnd - this.loopStart);
     var s = this.ctx.createBufferSource();
     s.buffer = this.buffer;
     s.playbackRate.value = this.rate;
+    if (this.loopActive) { s.loop = true; s.loopStart = this.loopStart; s.loopEnd = this.loopEnd; }
     s.connect(this.input);
     s.onended = function () {
       if (self.src !== s) return; // fue parada a mano
@@ -100,6 +113,10 @@
     this.firstBeat = analysis ? analysis.firstBeat : 0;
     this.cuePoint = this.firstBeat;
     this.pos = this.firstBeat;
+    this.bend = 0;
+    this.syncTo = null;
+    this.loopStart = this.loopEnd = null;
+    this.loopActive = false;
   };
 
   Deck.prototype.play = function () {
@@ -126,12 +143,14 @@
   Deck.prototype.seek = function (sec) {
     if (!this.buffer) return;
     sec = Math.max(0, Math.min(this.buffer.duration, sec));
+    // saltar fuera del bucle lo cancela (como en un CDJ)
+    if (this.loopActive && (sec < this.loopStart || sec >= this.loopEnd)) this.loopActive = false;
     if (this.playing) this._startSource(sec);
     else this.pos = sec;
   };
 
   Deck.prototype.setTempo = function (t) {
-    t = Math.max(-TEMPO_RANGE, Math.min(TEMPO_RANGE, t));
+    t = Math.max(-this.tempoRange, Math.min(this.tempoRange, t));
     if (this.playing) {
       this.anchorPos = this.position();
       this.anchorT = this.ctx.currentTime;
@@ -169,6 +188,142 @@
     this._stopSource();
     this.playing = false;
     this.pos = this.cuePoint;
+  };
+
+  /* ---------- etapa 4: jog, SYNC y bucles ---------- */
+
+  // Rango del fader de tempo (±6, ±8, ±10, ±16 %).
+  Deck.prototype.setRange = function (r) {
+    this.tempoRange = r;
+    this.setTempo(this.tempo); // recorta el tempo si ya no cabe
+  };
+
+  // Empujón temporal del jog: acelera o frena un poco mientras se mueve.
+  Deck.prototype.setBend = function (b) {
+    b = Math.max(-0.25, Math.min(0.25, b));
+    if (b === this.bend) return;
+    if (this.playing) { this.anchorPos = this.position(); this.anchorT = this.ctx.currentTime; }
+    this.bend = b;
+    if (this.src) this.src.playbackRate.value = this.rate;
+  };
+
+  // Con el deck en pausa, mover el jog desplaza la posición y deja oír un fragmento corto.
+  Deck.prototype.scrub = function (dsec) {
+    if (!this.buffer || this.playing) return;
+    this.pos = Math.max(0, Math.min(this.buffer.duration, this.pos + dsec));
+    var now = this.ctx.currentTime;
+    if (now - this._grainT >= 0.06) { this._grainT = now; this._grain(this.pos, 0.09); }
+  };
+
+  Deck.prototype._grain = function (pos, len) {
+    if (pos >= this.buffer.duration - len) return;
+    var ctx = this.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = this.buffer;
+    s.connect(g); g.connect(this.input);
+    g.gain.setValueAtTime(0, t);                       // entrada y salida suaves: sin chasquidos
+    g.gain.linearRampToValueAtTime(1, t + 0.004);
+    g.gain.setValueAtTime(1, t + len - 0.008);
+    g.gain.linearRampToValueAtTime(0, t + len);
+    s.onended = function () { try { s.disconnect(); g.disconnect(); } catch (e) { /* nada */ } };
+    s.start(t, pos, len);
+  };
+
+  // Pulso de la rejilla más cercano a t (si no hay BPM, devuelve t).
+  Deck.prototype.beatSnap = function (t) {
+    if (!this.bpm) return t;
+    var p = 60 / this.bpm;
+    return Math.max(0, this.firstBeat + Math.round((t - this.firstBeat) / p) * p);
+  };
+
+  // Posición dentro del pulso (0 a 1), o null si no hay BPM.
+  Deck.prototype.beatPhase = function () {
+    if (!this.buffer || !this.bpm) return null;
+    var x = (this.position() - this.firstBeat) / (60 / this.bpm);
+    return x - Math.floor(x);
+  };
+
+  // Tempo (fracción) que iguala el BPM de este deck al de `master`, eligiendo la octava más cercana (62 ↔ 124).
+  Deck.prototype.syncTempoFor = function (master) {
+    var target = master.currentBpm();
+    if (!this.bpm || !target) return null;
+    var me = this.bpm, best = target;
+    [target / 2, target * 2].forEach(function (c) {
+      if (Math.abs(Math.log(c / me)) < Math.abs(Math.log(best / me))) best = c;
+    });
+    return best / me - 1;
+  };
+
+  // Desplaza este deck (hasta medio pulso) para que sus pulsos coincidan con los de `master`.
+  Deck.prototype.alignTo = function (master) {
+    var a = this.beatPhase(), b = master.beatPhase();
+    if (a === null || b === null) return false;
+    var d = b - a;
+    d -= Math.round(d);                    // el camino más corto, entre –½ y +½ pulso
+    this.seek(this.position() + d * (60 / this.bpm));
+    return true;
+  };
+
+  /* Bucles (como en un CDJ): IN fija la entrada, OUT fija la salida y arranca el bucle; con el bucle
+   * activo OUT lo suelta (EXIT) y, ya suelto, OUT lo retoma (RELOOP). 4 BEAT crea un bucle de 4 pulsos.
+   * Entrada y salida se ajustan al pulso más cercano de la rejilla. */
+  Deck.prototype._applyLoop = function (p) {
+    if (this.playing) this._startSource(p == null ? this.position() : p); // position() ya cae dentro del bucle
+  };
+
+  Deck.prototype.loopInPress = function () {
+    if (!this.buffer) return;
+    this.loopStart = this.beatSnap(this.position());
+    if (this.loopEnd !== null && this.loopEnd <= this.loopStart + 0.02) { this.loopEnd = null; this.exitLoop(); }
+    else if (this.loopActive) this._applyLoop();
+  };
+
+  Deck.prototype.loopOutPress = function () {
+    if (!this.buffer) return;
+    if (this.loopActive) { this.exitLoop(); return; }
+    if (this.loopStart === null) return;
+    if (this.loopEnd === null) {
+      var out = this.beatSnap(this.position());
+      if (out <= this.loopStart + 0.05) return;        // la salida tiene que quedar después de la entrada
+      this.loopEnd = out;
+      this.loopActive = true;
+      this._applyLoop();
+    } else {                                           // RELOOP: vuelve al principio del bucle
+      this.loopActive = true;
+      if (this.playing) this._startSource(this.loopStart); else this.pos = this.loopStart;
+    }
+  };
+
+  Deck.prototype.loop4Press = function () {
+    if (!this.buffer) return;
+    if (this.loopActive) { this.exitLoop(); return; }
+    var start = this.beatSnap(this.position()), len = 4 * 60 / (this.bpm || 120);
+    if (start + len > this.buffer.duration) return;
+    this.loopStart = start; this.loopEnd = start + len;
+    this.loopActive = true;
+    this._applyLoop();
+  };
+
+  Deck.prototype.loopScale = function (f) {            // ½ o 2× del bucle activo
+    if (!this.loopActive) return;
+    var len = (this.loopEnd - this.loopStart) * f;
+    if (len < 0.02 || this.loopStart + len > this.buffer.duration) return;
+    var p = this.playing ? this.position() : null;     // la posición se mide antes de cambiar el bucle
+    this.loopEnd = this.loopStart + len;
+    this._applyLoop(p);
+  };
+
+  Deck.prototype.exitLoop = function () {
+    if (!this.loopActive) return;
+    var p = this.position();                           // todavía con el bucle activo: ya viene "envuelta"
+    this.loopActive = false;
+    if (this.playing) {
+      this.anchorPos = p; this.anchorT = this.ctx.currentTime;
+      if (this.src) this.src.loop = false;             // la fuente sigue sonando y sale del bucle
+    }
+  };
+
+  Deck.prototype.loopBeats = function () {
+    return this.loopEnd !== null && this.bpm ? (this.loopEnd - this.loopStart) / (60 / this.bpm) : 0;
   };
 
   var api = Deck;
