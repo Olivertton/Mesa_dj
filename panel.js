@@ -14,6 +14,7 @@
         '<span class="dtempo">+0.0%</span>' +
         '<span class="dtime">0:00.0</span>' +
         '<span class="dremain">-0:00</span>' +
+        '<span class="dphrase"></span>' +
         '<button type="button" class="one" title="Marcar aquí el 1 de la frase">1</button>' +
         '<button type="button" class="half" title="Dividir BPM entre 2">½</button>' +
         '<button type="button" class="dbl" title="Multiplicar BPM por 2">×2</button>' +
@@ -240,13 +241,24 @@
     var refs = { decks: [], cueBtns: [] };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 7 · audio sin iniciar</div>' +
+    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 8 · audio sin iniciar</div>' +
                     '<div class="fxinfo">BEAT FX · ECHO · 1</div>';
     var srow = el('div', 'srow');
     refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar' });
     refs.libBtn = UI.button({ label: 'BIBLIOTECA', cls: 'outmode', sub: 'importar y ordenar' });
-    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.libBtn.el);
+    refs.xyBtn = UI.button({ label: 'PAD XY', cls: 'outmode', sub: 'extra · no FLX4' });
+    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.libBtn.el); srow.appendChild(refs.xyBtn.el);
     mid.appendChild(srow);
+    // pad XY de efectos (como el de algunos programas de DJ; la FLX4 no lo tiene)
+    var xy = el('div', 'xypad'); xy.hidden = true;
+    var xh = el('div', 'xy-head');
+    refs.xyTitle = xh.appendChild(el('span', '', ''));
+    refs.xyClose = xh.appendChild(el('button', '', 'Cerrar'));
+    xy.appendChild(xh);
+    refs.xyArea = xy.appendChild(el('div', 'xy-area'));
+    refs.xyDot = refs.xyArea.appendChild(el('i', 'xy-dot')); refs.xyDot.hidden = true;
+    screenRoot.appendChild(xy);
+    refs.xyPad = xy;
     screenRoot.appendChild(mid);
     screenRoot.appendChild(screenDeck(2));
 

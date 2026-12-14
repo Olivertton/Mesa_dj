@@ -59,6 +59,10 @@
 
   Deck.prototype.position = function () {
     if (!this.buffer) return 0;
+    if (this.scr) {
+      var sp = this.scr.pos + this.scr.rate * (this.ctx.currentTime - this.scr.t);
+      return Math.max(0, Math.min(this.buffer.duration, sp));
+    }
     if (!this.playing) return this.pos;
     var p = this.anchorPos + (this.ctx.currentTime - this.anchorT) * this.rate;
     // con un bucle activo la reproducción da vueltas entre la entrada y la salida
@@ -109,6 +113,7 @@
   };
 
   Deck.prototype.setTrack = function (name, buffer, peaks, peaksPerSec, analysis) {
+    if (this.scr) { this._scrStop(); this.scr = null; }
     this._stopSource();
     this.playing = false;
     this.cuePreview = false;
@@ -148,12 +153,13 @@
   // Botón PLAY/PAUSE. Si se pulsa con CUE mantenido, la reproducción continúa al soltar CUE.
   Deck.prototype.playButton = function () {
     if (!this.buffer) return;
+    if (this.scr) { this.scr.was = !this.scr.was; return; }  // durante el scratch, PLAY decide si sigue sonando al soltar
     if (this.cuePreview) { this.cuePreview = false; return; }
     if (this.playing) this.pause(); else this.play();
   };
 
   Deck.prototype.seek = function (sec) {
-    if (!this.buffer) return;
+    if (!this.buffer || this.scr) return;
     sec = Math.max(0, Math.min(this.buffer.duration, sec));
     // saltar fuera del bucle lo cancela (como en un CDJ)
     if (this.loopActive && (sec < this.loopStart || sec >= this.loopEnd)) this.loopActive = false;
@@ -431,6 +437,87 @@
     var p = this.position();
     this.downbeat = this.bpm ? this.beatSnap(p) : p;
     return this.downbeat;
+  };
+
+  /* ---------- etapa 8: scratch ----------
+   * Al tocar el plato, la pista se para y sigue al dedo: la posición objetivo se mueve con el giro
+   * (200° = 1 s, como un vinilo a 33⅓ rpm) y la velocidad de reproducción persigue ese objetivo, hacia
+   * delante o hacia atrás. Hacia atrás se reproduce un trozo invertido de 4 s alrededor de la posición
+   * (se rehace si hace falta): no hace falta duplicar la pista entera en memoria. */
+  var SCR_LAG = 0.04, SCR_MAX = 6, SCR_CHUNK = 4;
+
+  Deck.prototype.scratchStart = function () {
+    if (!this.buffer || this.scr) return false;
+    if (this._roll) this.rollEnd();
+    var was = this.playing, p = this.position();
+    this._stopSource();
+    this.playing = false; this.cuePreview = false; this.pos = p;
+    this.scr = { was: was, pos: p, target: p, rate: 0, t: this.ctx.currentTime, src: null, g: null, dir: 0, c0: 0 };
+    return true;
+  };
+
+  Deck.prototype.scratchBy = function (dsec) {
+    var s = this.scr;
+    if (!s) return;
+    s.target = Math.max(0, Math.min(this.buffer.duration, s.target + dsec));
+    this.scratchTick();
+  };
+
+  Deck.prototype.scratchTick = function () {
+    var s = this.scr;
+    if (!s) return;
+    var now = this.ctx.currentTime, dur = this.buffer.duration;
+    s.pos = Math.max(0, Math.min(dur, s.pos + s.rate * (now - s.t)));
+    s.t = now;
+    var r = Math.max(-SCR_MAX, Math.min(SCR_MAX, (s.target - s.pos) / SCR_LAG));
+    if (Math.abs(r) < 0.02 || (r < 0 && s.pos <= 0) || (r > 0 && s.pos >= dur)) r = 0;
+    var dir = r > 0 ? 1 : (r < 0 ? -1 : 0);
+    if (dir !== 0 && (dir !== s.dir || !s.src || (dir < 0 && s.pos <= s.c0 + 0.05 && s.c0 > 0))) this._scrSource(dir);
+    s.rate = r;
+    if (s.src) s.src.playbackRate.setTargetAtTime(Math.abs(r), now, 0.004);
+    this.pos = s.pos;
+  };
+
+  Deck.prototype._scrSource = function (dir) {
+    var s = this.scr, ctx = this.ctx, now = ctx.currentTime, off = s.pos, buf = this.buffer;
+    this._scrStop();
+    if (dir < 0) {                                     // trozo invertido que termina en la posición actual
+      var sr = buf.sampleRate, c0 = Math.max(0, s.pos - SCR_CHUNK), a = Math.floor(c0 * sr), b = Math.floor(s.pos * sr);
+      var n = Math.max(1, b - a), rev = ctx.createBuffer(buf.numberOfChannels, n, sr);
+      for (var c = 0; c < buf.numberOfChannels; c++) {
+        var src = buf.getChannelData(c), dst = rev.getChannelData(c);
+        for (var i = 0; i < n; i++) dst[i] = src[b - 1 - i];
+      }
+      s.c0 = c0; buf = rev; off = 0;
+    }
+    var node = ctx.createBufferSource(), g = ctx.createGain();
+    node.buffer = buf;
+    node.playbackRate.value = 0;
+    node.connect(g); g.connect(this.input);
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.004);  // sin chasquidos al cambiar de sentido
+    node.start(now, off);
+    s.src = node; s.g = g; s.dir = dir;
+  };
+
+  Deck.prototype._scrStop = function () {
+    var s = this.scr;
+    if (!s || !s.src) return;
+    var node = s.src, g = s.g, now = this.ctx.currentTime;
+    s.src = null; s.g = null; s.dir = 0;
+    g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0, now + 0.005);
+    try { node.stop(now + 0.008); } catch (e) { /* nada */ }
+    node.onended = function () { try { node.disconnect(); g.disconnect(); } catch (e) { /* nada */ } };
+  };
+
+  // Al soltar el plato: si la pista sonaba, sigue desde donde quedó; si no, se queda ahí en pausa.
+  Deck.prototype.scratchEnd = function () {
+    var s = this.scr;
+    if (!s) return;
+    this.scratchTick();
+    this._scrStop();
+    this.scr = null;
+    this.pos = s.pos;
+    if (s.was) this._startSource(s.pos);
   };
 
   var api = Deck;

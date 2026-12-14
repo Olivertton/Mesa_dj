@@ -158,8 +158,12 @@
         var bt = deck.firstBeat + k * period;
         if (bt > t0 + span) break;
         if (bt < 0) continue;
-        var bx = Math.round((bt - t0) / perPx), barStart = false;
-        if (db != null) { var kk = Math.round((bt - db) / period); barStart = ((kk % 4) + 4) % 4 === 0; }
+        var bx = Math.round((bt - t0) / perPx), barStart = false, phrase = false;
+        if (db != null) {
+          var kk = Math.round((bt - db) / period);
+          barStart = ((kk % 4) + 4) % 4 === 0; phrase = kk > 0 && kk % 64 === 0;   // frase = 16 compases
+        }
+        if (phrase) { ctx.fillStyle = 'rgba(255,59,59,0.85)'; ctx.fillRect(bx, 0, Math.max(2, z.dpr * 2), h); continue; }
         ctx.fillStyle = barStart ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)';
         ctx.fillRect(bx, 0, Math.max(1, z.dpr * (barStart ? 2 : 1)), barStart ? h : Math.round(h * 0.18));
         if (barStart) ctx.fillRect(bx, h - Math.round(h * 0.18), Math.max(1, z.dpr), Math.round(h * 0.18));

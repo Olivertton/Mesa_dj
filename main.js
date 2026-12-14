@@ -13,7 +13,7 @@
     hp: { mode: 0, mix: 0.5, level: 0.5, masterCue: false, cue: [false, false] } // mode: 0 MASTER, 1 AURIC., 2 SPLIT
   };
   var fileInput = document.getElementById('file');
-  var targetDeck = null, targetSample = null;
+  var targetDeck = null, targetSample = null, targetRelink = null;
 
   // ---- audio -------------------------------------------------------------
   function ensureAudio() {
@@ -38,7 +38,7 @@
     return {
       title: s.querySelector('.dtitle'), bpm: s.querySelector('.bpmv'),
       tempo: s.querySelector('.dtempo'), time: s.querySelector('.dtime'),
-      remain: s.querySelector('.dremain'),
+      remain: s.querySelector('.dremain'), phrase: s.querySelector('.dphrase'),
       ov: s.querySelector('.ov'), wf: s.querySelector('.wf'),
       half: s.querySelector('.half'), dbl: s.querySelector('.dbl'), one: s.querySelector('.one'),
       last: {}
@@ -53,6 +53,21 @@
     var m = Math.floor(t / 60), s = t - m * 60;
     return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
   }
+  /* Contador de frases: compás dentro de la frase de 16 compases y pulso dentro del compás, contando desde el "1"
+   * marcado (si no hay, desde el primer pulso de la rejilla, con "?"). Ej.: "F2 · 13/16 · ●●●○ · faltan 4" */
+  var PHRASE_BARS = 16;
+  function phraseText(d, pos) {
+    if (!d.buffer || !d.bpm) return '';
+    var ref = d.downbeat != null ? d.downbeat : d.firstBeat, period = 60 / d.bpm;
+    var beats = Math.floor((pos - ref) / period + 1e-6);
+    if (beats < 0) return d.downbeat != null ? 'antes del 1' : '';
+    var bar = Math.floor(beats / 4), inBar = beats % 4, inPhrase = bar % PHRASE_BARS;
+    var dots = '';
+    for (var k = 0; k < 4; k++) dots += k <= inBar ? '●' : '○';
+    return 'F' + (Math.floor(bar / PHRASE_BARS) + 1) + (d.downbeat != null ? '' : '?') + ' · ' + (inPhrase + 1) + '/' + PHRASE_BARS +
+      ' · ' + dots + ' · faltan ' + (PHRASE_BARS - inPhrase);
+  }
+
   function fmtShort(t) {
     t = Math.max(0, Math.round(t));
     var m = Math.floor(t / 60), s = t % 60;
@@ -108,10 +123,11 @@
 
   fileInput.addEventListener('change', function () {
     var f = fileInput.files && fileInput.files[0];
-    var d = targetDeck, sl = targetSample;
+    var d = targetDeck, sl = targetSample, rl = targetRelink;
     fileInput.value = '';
-    targetSample = null;
+    targetSample = null; targetRelink = null;
     if (!f) return;
+    if (rl) { relink(rl, f); return; }
     if (sl !== null) loadSample(sl, f);
     else if (d !== null) loadFile(decks[d], screens[d], f);
   });
@@ -255,8 +271,9 @@
     ui.bHalf.btn.addEventListener('pointerdown', function () { d.loopScale(0.5); });
     ui.bDouble.btn.addEventListener('pointerdown', function () { d.loopScale(2); });
 
-    // Jog: sonando, girarlo empuja (pitch bend: más rápido en sentido horario); en pausa, busca y deja oír un fragmento.
-    var jog = ui.jog, ptr = null, lastAng = 0, lastT = 0, omega = 0;
+    /* Jog: el plato (parte de arriba) hace scratch, sonando o en pausa; el anillo exterior hace pitch bend sonando
+     * y búsqueda en pausa. Con SHIFT, todo el jog hace búsqueda rápida. */
+    var jog = ui.jog, ptr = null, lastAng = 0, lastT = 0, omega = 0, scratching = false;
     function ang(e) {
       var r = jog.getBoundingClientRect();
       return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
@@ -266,6 +283,11 @@
       e.preventDefault();
       try { jog.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
       ptr = e.pointerId; lastAng = ang(e); lastT = performance.now(); omega = 0;
+      // el plato gira: su caja en pantalla cambia con el giro, así que se usa su tamaño sin rotar
+      var jr = jog.getBoundingClientRect(), platR = ui.jplat.offsetWidth / 2 * (jr.width / jog.offsetWidth);
+      var dist = Math.hypot(e.clientX - (jr.left + jr.width / 2), e.clientY - (jr.top + jr.height / 2));
+      scratching = !shift[i] && dist <= platR && d.scratchStart();
+      jog.classList.toggle('touch', scratching);
     });
     jog.addEventListener('pointermove', function (e) {
       if (e.pointerId !== ptr) return;
@@ -273,6 +295,7 @@
       if (da > 180) da -= 360; else if (da < -180) da += 360;
       var dt = Math.max(1, t - lastT) / 1000;
       lastAng = a; lastT = t; jogMoveT[i] = t;
+      if (scratching) { d.scratchBy(da / 200); return; }   // 200° = 1 s de pista
       if (d.playing) {
         omega = 0.5 * omega + 0.5 * (da / dt);                 // °/s; positivo = sentido horario
         d.setBend(Math.max(-0.2, Math.min(0.2, omega / 3000)));
@@ -280,7 +303,11 @@
         d.scrub(da / 200 * (shift[i] ? 10 : 1));               // 200°/s = 1 s de pista (el plato gira a 33⅓ rpm); SHIFT = búsqueda rápida
       }
     });
-    function jogEnd(e) { if (e.pointerId === ptr) ptr = null; }
+    function jogEnd(e) {
+      if (e.pointerId !== ptr) return;
+      ptr = null;
+      if (scratching) { scratching = false; d.scratchEnd(); jog.classList.remove('touch'); }
+    }
     jog.addEventListener('pointerup', jogEnd);
     jog.addEventListener('pointercancel', jogEnd);
   }
@@ -551,7 +578,14 @@
     scr.title.textContent = 'Cargando…';
     Promise.all([Library.get(id), Library.audio(id), Library.wave(id)]).then(function (r) {
       var meta = r[0], blob = r[1], wave = r[2];
+      if (meta && !blob) {                              // pista sin audio (modo caché): se pide el archivo y se vuelve a guardar
+        scr.title.textContent = 'Elige el archivo de: ' + meta.title;
+        targetRelink = { i: i, id: id, meta: meta }; targetSample = null; targetDeck = null;
+        fileInput.click();
+        return;
+      }
       if (!meta || !blob) throw new Error('no está');
+      Library.update(id, { lastUsed: Date.now() });
       return blob.arrayBuffer().then(function (ab) { return ctx.decodeAudioData(ab); }).then(function (buf) {
         if (!wave) wave = Waveform.computePeaks(buf);
         deck.setTrack(meta.title, buf, wave.peaks, wave.perSec, meta.bpm ? { bpm: meta.bpm, firstBeat: meta.firstBeat } : null);
@@ -565,6 +599,18 @@
         scr.title.textContent = (meta.artist ? meta.artist + ' — ' : '') + meta.title;
       });
     }).catch(function () { scr.title.textContent = 'No se pudo cargar de la biblioteca'; });
+  }
+
+  // Vuelve a poner el audio a una pista que solo tenía datos y la carga en el deck.
+  function relink(rl, file) {
+    var scr = screens[rl.i];
+    if (file.name !== rl.meta.fileName) flash('Ojo: el archivo no se llama igual que el original (' + rl.meta.fileName + ')');
+    scr.title.textContent = 'Guardando… ' + rl.meta.title;
+    file.arrayBuffer().then(decodeAnalyze).then(function (r) {
+      return Library.putAudio(rl.id, file, { peaks: r.wf.peaks, perSec: r.wf.perSec, bands: r.wf.bands },
+        rl.meta.bpm ? null : { bpm: r.analysis ? r.analysis.bpm : 0, firstBeat: r.analysis ? r.analysis.firstBeat : 0 });
+    }).then(function () { LibUI.refresh(); loadFromLibrary(rl.i, rl.id); })
+      .catch(function () { scr.title.textContent = 'No se pudo leer ese archivo'; });
   }
 
   LibUI.init(document.getElementById('screen'), {
@@ -587,6 +633,53 @@
   });
 
   refs.libBtn.btn.addEventListener('click', function () { LibUI.openManager(); });
+
+  // ---- etapa 8: pad XY (extra, no existe en la FLX4) ----------------------
+  // Mientras el dedo está en el pad, el Beat FX suena: horizontal = tiempo (pulsos), vertical = cantidad.
+  // Al soltar, todo vuelve a como estaba en los controles de Beat FX.
+  (function () {
+    var area = refs.xyArea, dot = refs.xyDot, ptr = null, prev = null, B = BeatFx.BEATS;
+    B.forEach(function (b, k) {
+      var l = area.appendChild(document.createElement('span'));
+      l.className = 'xl'; l.textContent = BeatFx.beatLabel(b); l.style.left = (k + 0.5) / B.length * 100 + '%';
+    });
+    [['100%', '4%'], ['50%', '48%'], ['0%', '88%']].forEach(function (y) {
+      var l = area.appendChild(document.createElement('span'));
+      l.className = 'yl'; l.textContent = y[0]; l.style.top = y[1];
+    });
+    function title() {
+      refs.xyTitle.textContent = 'PAD XY · ' + BeatFx.TYPES[fxState.type] + ' (cámbialo con ▼▲) · ← → tiempo, ↑ cantidad · extra: la FLX4 no lo tiene';
+    }
+    function setFrom(e) {
+      var r = area.getBoundingClientRect();
+      var x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+      fxState.beat = Math.min(B.length - 1, Math.floor(x * B.length));
+      fxState.depth = 1 - y;
+      dot.style.left = x * 100 + '%'; dot.style.top = y * 100 + '%';
+    }
+    area.addEventListener('pointerdown', function (e) {
+      if (ptr !== null) return;
+      e.preventDefault();
+      try { area.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
+      ptr = e.pointerId;
+      prev = { beat: fxState.beat, depth: fxState.depth, on: fxState.on };
+      setFrom(e); fxState.on = true; dot.hidden = false;
+    });
+    area.addEventListener('pointermove', function (e) { if (e.pointerId === ptr) setFrom(e); });
+    function up(e) {
+      if (e.pointerId !== ptr) return;
+      ptr = null; dot.hidden = true;
+      fxState.beat = prev.beat; fxState.depth = prev.depth; fxState.on = prev.on;
+    }
+    area.addEventListener('pointerup', up);
+    area.addEventListener('pointercancel', up);
+    refs.xyBtn.btn.addEventListener('click', function () {
+      refs.xyPad.hidden = !refs.xyPad.hidden;
+      if (!refs.xyPad.hidden) { LibUI.toggleBrowser(false); title(); }
+    });
+    refs.xyClose.addEventListener('click', function () { refs.xyPad.hidden = true; });
+    [refs.fxUp, refs.fxDown].forEach(function (b) { b.btn.addEventListener('pointerdown', function () { setTimeout(title, 0); }); });
+  })();
 
   // BROWSE: arrastrar arriba/abajo = girar (un paso cada 16 px); tocar sin mover = abrir/cerrar la lista
   (function () {
@@ -660,11 +753,13 @@
       updateVu(i);
       updatePads(i);
       followSync(i);
+      if (d.scr) d.scratchTick();
+      setText(s.phrase, 'phrase', s, phraseText(d, pos));
       // el empujón del jog se apaga solo en cuanto el dedo deja de moverse
       if (d.bend !== 0 && now - jogMoveT[i] > 70) { var bb = d.bend * 0.6; d.setBend(Math.abs(bb) < 0.002 ? 0 : bb); }
       ui.sync.setOn(!!d.syncTo);
       ui.bIn.setOn(d.loopActive); ui.bOut.setOn(d.loopActive); ui.bLoop4.setOn(d.loopActive);
-      ui.play.setOn(d.playing);
+      ui.play.setOn(d.playing || (d.scr && d.scr.was));
       ui.cue.setOn(d.cuePreview || (d.buffer && !d.playing && Math.abs(d.pos - d.cuePoint) < 0.02));
 
       // jog: gira a 33⅓ rpm y el anillo muestra el progreso de la pista

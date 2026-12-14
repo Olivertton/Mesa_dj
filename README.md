@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 7
+# Mesa DJ · etapa 8
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -29,9 +29,10 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **Vúmetros**: miden cada canal después del trim y del fader, antes del crossfader (como en la mesa). Verde, naranja y rojo (cerca de saturar).
 - **SYNC**: iguala el BPM de este deck al del otro (eligiendo la octava más cercana: 62 ↔ 124) y, si los dos suenan, alinea también los pulsos. Queda activado (LED encendido) y el deck sigue al maestro si este cambia de tempo. Se apaga al pulsarlo otra vez o al mover a mano el fader de tempo. Si hace falta, amplía el rango del fader hasta ±16 %.
 - **SHIFT** (mantenlo pulsado con un dedo mientras usas otro control con otro dedo).
-- **Jog**:
-  - Sonando, gíralo con un dedo: en sentido horario empuja hacia delante y en sentido antihorario frena (*pitch bend*). Al soltar vuelve a la velocidad normal.
-  - En pausa, gíralo para buscar: oyes fragmentos cortos y la posición se mueve (media vuelta = 0,9 s). Con **SHIFT** la búsqueda es 10 veces más rápida. Después pulsa CUE para fijar ahí el punto cue.
+- **Jog** (como la FLX4 con el modo vinilo del programa):
+  - **Plato (la parte de arriba, el círculo interior)**: *scratch*. Al tocarlo la pista se para y sigue a tu dedo, hacia delante o **hacia atrás** (media vuelta = 0,9 s). Al soltar, si sonaba sigue sonando; si estaba en pausa, se queda ahí (útil para buscar el punto exacto y pulsar CUE). Pulsar PLAY mientras lo tocas decide si al soltar sonará o no.
+  - **Anillo exterior**: sonando, empuja o frena (*pitch bend*) para corregir el cuadre; en pausa, busca con fragmentos cortos.
+  - Con **SHIFT**, todo el jog hace búsqueda rápida (10 veces más).
 - **Bucles** (se ajustan al pulso más cercano de la rejilla):
   - **IN** fija la entrada y **OUT** la salida y arranca el bucle.
   - **4 BEAT** crea al instante un bucle de 4 pulsos desde donde estés.
@@ -59,8 +60,12 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - Toca una pista para editar título, artista, género, **etiquetas** (p. ej. "warm-up, peak, oscuro"), **valoración** (estrellas) y corregir el BPM (½ / ×2). Desde ahí también se carga en un deck o se borra (doble toque).
   - Se guardan solos, por pista: BPM, el **"1"** de la frase y los **hot cues**. Al volver a cargarla, el cue queda en el "1".
   - El filtro que dejes puesto es la "lista" que verás al pinchar.
+  - **Exportar datos**: descarga un archivo pequeño (`.json`) con tus datos de todas las pistas: etiquetas, estrellas, BPM, el "1" y hot cues. **No lleva música.** Guárdalo en Drive o donde quieras.
+  - **Restaurar**: carga ese archivo. Las pistas que ya estén se actualizan; las que falten aparecen "sin audio" (en cursiva, con ○). Al importar de nuevo el mp3 o al cargarlas en un deck (te pide el archivo), se reconocen y recuperan todo.
+  - **Modo caché**: *Quitar audio (dejar datos)* en una pista, o *Liberar audio* para todas las que estés viendo con el filtro. Se borra la copia de la música pero se conserva tu trabajo; cuando la vuelvas a cargar te pedirá el archivo y la guardará otra vez.
 - **BROWSE + LOAD** (como en la mesa): toca BROWSE para abrir la lista sobre las ondas; arrastra el selector arriba o abajo para recorrerla (girarlo); **LOAD** del deck carga la elegida. Con la lista cerrada, LOAD abre el selector de archivos como antes (esas pistas sueltas no se guardan en la biblioteca).
 - **Botón 1** (pantalla de cada deck, en rojo): marca el "1" de la frase en el pulso más cercano. En la onda sale una línea roja con un "1" y, a partir de ahí, el primer pulso de cada compás se ve más marcado.
+- **Contador de frases** (pantalla de cada deck, en naranja): `F2 · 13/16 · ●●●○ · faltan 4` = frase 2, compás 13 de 16, tercer pulso del compás, faltan 4 compases para la siguiente frase. Cuenta desde el "1" marcado; sin marcar, cuenta desde el primer pulso de la rejilla y sale con "?" (puede no coincidir con la frase real). En la onda, cada inicio de frase (cada 16 compases) es una línea roja.
 - **Onda por colores**: graves en azul, medios en naranja y agudos en blanco, como la onda de 3 bandas de los programas de DJ. Así ves de un vistazo dónde está el bombo, dónde entra el bajo o un break sin graves.
 - **BEAT FX** (columna derecha del mezclador):
   - **1 / 2 / 1&2**: a qué canal se aplica. El efecto va después del fader de canal y antes del crossfader, como en la mesa (no se oye por el CUE).
@@ -68,6 +73,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **◄ ►**: el tiempo del efecto en pulsos (1/8 a 8). **SHIFT + ◄** = AUTO (usa el BPM de la pista); **SHIFT + ►** = TAP (marca el tempo con toques).
   - **LEVEL/DEPTH**: cantidad de efecto. **ON/OFF**: lo enciende y lo apaga (el eco y la reverb dejan sonar la cola). **SHIFT + ON/OFF** = RELEASE FX: lo apaga cortando también la cola.
   - La pantalla central muestra el efecto, el tiempo, el BPM y si está encendido.
+- **PAD XY** (botón en la pantalla central; **extra, la FLX4 no lo tiene**: es del estilo de algunos programas como djay): mientras tienes el dedo en el pad suena el Beat FX elegido con ▼▲; hacia la derecha más pulsos de tiempo, hacia arriba más cantidad. Al soltar, todo vuelve a como estaba en los controles de Beat FX.
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
@@ -81,7 +87,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 5. **Hecho:** pads (hot cues, beat jump, beat loop, sampler) y escucha por auriculares (CUE, MIX, LEVEL, salida SPLIT).
 6. **Hecho:** Beat FX, PAD FX (con roll y *slip*) y app instalable que funciona sin conexión.
 7. **Hecho:** biblioteca local (importar, etiquetas, filtros, BPM, el "1" y hot cues guardados), BROWSE + LOAD y onda por colores.
-8. Scratch real en el plato (hacia atrás también) con pitch bend en el anillo, y contador de compases y frases.
+8. **Hecho:** scratch real en el plato (también hacia atrás), pitch bend en el anillo, contador de frases, copia de seguridad de los datos, modo caché y pad XY (extra).
 9. Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas de transiciones.
 
 ## Estructura (cada archivo toca una sola cosa)
@@ -110,7 +116,8 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 - Los efectos con oscilación (FLANGER, FILTER, TRANS) siguen el tempo pero no arrancan alineados con el compás; el eco sí cae a pulso.
 - La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
 - Los hot cues y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
-- La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra. Aún no hay exportar/importar copia de seguridad.
+- La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra la música guardada. Exporta los datos de vez en cuando para no perder tu trabajo.
+- El scratch reproduce hacia atrás de verdad, pero la respuesta depende de la pantalla táctil y de la latencia de audio de la tablet: no es igual que un plato físico.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

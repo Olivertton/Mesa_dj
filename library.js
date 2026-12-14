@@ -67,6 +67,40 @@
       });
     },
 
+    // Pista solo con datos (sin audio): la deja una restauración o "quitar audio".
+    addMeta: function (meta) {
+      return open().then(function () { return req(db.transaction(['meta'], 'readwrite').objectStore('meta').add(meta)); })
+        .then(function (id) { meta.id = id; return id; });
+    },
+
+    // Vuelve a guardar el audio (y su onda) de una pista que estaba sin audio.
+    putAudio: function (id, blob, wave, patch) {
+      return open().then(function () {
+        var t = db.transaction(['meta', 'audio', 'wave'], 'readwrite'), s = t.objectStore('meta');
+        t.objectStore('audio').put(blob, id);
+        t.objectStore('wave').put(wave, id);
+        var r = s.get(id);
+        r.onsuccess = function () {
+          if (!r.result) return;
+          var m = r.result; m.hasAudio = true;
+          for (var k in (patch || {})) m[k] = patch[k];
+          s.put(m);
+        };
+        return done(t);
+      });
+    },
+
+    // Borra el audio y la onda pero conserva los datos (etiquetas, BPM, el "1", hot cues).
+    dropAudio: function (id) {
+      return open().then(function () {
+        var t = db.transaction(['meta', 'audio', 'wave'], 'readwrite'), s = t.objectStore('meta');
+        t.objectStore('audio').delete(id); t.objectStore('wave').delete(id);
+        var r = s.get(id);
+        r.onsuccess = function () { if (r.result) { r.result.hasAudio = false; s.put(r.result); } };
+        return done(t);
+      });
+    },
+
     // Pide al navegador que no borre la biblioteca si falta espacio (con la app instalada suele concederlo).
     persist: function () {
       if (navigator.storage && navigator.storage.persist) return navigator.storage.persist().catch(function () { return false; });

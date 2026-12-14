@@ -42,6 +42,7 @@
   }
 
   function refresh() {
+    L.usage().then(function (u) { S.usage = u && u.usage ? ' · ' + (u.usage / 1073741824).toFixed(2) + ' GB usados' : ''; });
     return L.all().then(function (ts) {
       S.tracks = ts;
       fillGenres();
@@ -59,6 +60,9 @@
     D.count = head.appendChild(el('span', 'lm-count'));
     D.prog = head.appendChild(el('span', 'lm-prog'));
     var imp = head.appendChild(el('button', 'lm-btn acc', '+ Importar'));
+    var exp = head.appendChild(el('button', 'lm-btn', 'Exportar datos'));
+    var rst = head.appendChild(el('button', 'lm-btn', 'Restaurar'));
+    D.free = head.appendChild(el('button', 'lm-btn', 'Liberar audio'));
     var close = head.appendChild(el('button', 'lm-btn', 'Cerrar'));
     m.appendChild(head);
 
@@ -85,6 +89,20 @@
     document.body.appendChild(m);
 
     imp.addEventListener('click', function () { D.file.click(); });
+    D.json = el('input'); D.json.type = 'file'; D.json.hidden = true; D.json.accept = '.json,application/json';
+    m.appendChild(D.json);
+    exp.addEventListener('click', exportLib);
+    rst.addEventListener('click', function () { D.json.click(); });
+    D.json.addEventListener('change', function () {
+      var f = D.json.files && D.json.files[0];
+      D.json.value = '';
+      if (f) restoreLib(f);
+    });
+    armable(D.free, function () { return 'Liberar audio de ' + withAudio(S.view).length + '? Toca otra vez'; }, function () {
+      var ids = withAudio(S.view).map(function (t) { return t.id; });
+      ids.reduce(function (p, id) { return p.then(function () { return L.dropAudio(id); }); }, Promise.resolve())
+        .then(function () { opts.flash('Audio liberado de ' + ids.length + ' pistas (los datos se quedan)'); return refresh(); });
+    });
     close.addEventListener('click', function () { m.hidden = true; });
     D.file.addEventListener('change', function () {
       var fs = [].slice.call(D.file.files || []);
@@ -96,6 +114,77 @@
     D.sort.addEventListener('change', function () { S.sort = D.sort.value; applyFilter(); render(); });
     D.bmin.addEventListener('input', function () { S.bmin = D.bmin.value; applyFilter(); render(); });
     D.bmax.addEventListener('input', function () { S.bmax = D.bmax.value; applyFilter(); render(); });
+  }
+
+  function hasAudio(t) { return t.hasAudio !== false; }
+  function withAudio(list) { return list.filter(hasAudio); }
+
+  // Botón de doble toque: el primero pregunta, el segundo (en 3 s) ejecuta.
+  function armable(btn, ask, action) {
+    var armed = false, label = btn.textContent;
+    btn.addEventListener('click', function () {
+      if (!armed) {
+        armed = true; btn.textContent = ask();
+        setTimeout(function () { armed = false; btn.textContent = label; }, 3000);
+        return;
+      }
+      armed = false; btn.textContent = label;
+      action();
+    });
+  }
+
+  // ---------- copia de seguridad (solo datos, sin música) ----------
+  var KEYS = ['fileName', 'size', 'title', 'artist', 'genre', 'tags', 'rating', 'bpm', 'firstBeat', 'downbeat', 'hotcues', 'duration', 'added'];
+  function exportLib() {
+    var data = { app: 'mesa-dj', version: 1, exported: new Date().toISOString(), tracks: S.tracks.map(function (t) {
+      var o = {}; KEYS.forEach(function (k) { o[k] = t[k]; }); return o;
+    }) };
+    var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+    var a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mesa-dj-biblioteca-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    opts.flash('Copia exportada: ' + S.tracks.length + ' pistas (solo datos, sin música)');
+  }
+
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function str(v) { return typeof v === 'string' ? v.slice(0, 300) : ''; }
+  // Solo se aceptan los campos conocidos y con el tipo esperado.
+  function sanitize(t) {
+    var hc = Array.isArray(t.hotcues) ? t.hotcues.slice(0, 8).map(num) : [];
+    while (hc.length < 8) hc.push(null);
+    return {
+      fileName: str(t.fileName), size: num(t.size) || 0, title: str(t.title) || str(t.fileName), artist: str(t.artist), genre: str(t.genre),
+      tags: Array.isArray(t.tags) ? t.tags.filter(function (x) { return typeof x === 'string'; }).slice(0, 30) : [],
+      rating: Math.max(0, Math.min(5, num(t.rating) || 0)), bpm: num(t.bpm) || 0, firstBeat: num(t.firstBeat) || 0,
+      downbeat: num(t.downbeat), hotcues: hc, duration: num(t.duration) || 0, added: num(t.added) || Date.now()
+    };
+  }
+
+  function restoreLib(file) {
+    file.text().then(function (txt) {
+      var data = JSON.parse(txt);
+      if (!data || data.app !== 'mesa-dj' || !Array.isArray(data.tracks)) throw new Error('formato');
+      var upd = 0, ghosts = 0;
+      return data.tracks.reduce(function (p, raw) {
+        return p.then(function () {
+          var t = sanitize(raw || {});
+          if (!t.fileName) return;
+          var ex = S.tracks.filter(function (x) { return x.fileName === t.fileName && x.size === t.size; })[0];
+          if (ex) {
+            var patch = {}; KEYS.forEach(function (k) { if (k !== 'fileName' && k !== 'size') patch[k] = t[k]; });
+            upd++;
+            return L.update(ex.id, patch);
+          }
+          t.hasAudio = false; ghosts++;
+          return L.addMeta(t).then(function () { S.tracks.push(t); });
+        });
+      }, Promise.resolve()).then(function () {
+        opts.flash('Restauradas: ' + upd + ' actualizadas' + (ghosts ? ' · ' + ghosts + ' sin audio (impórtalas o cárgalas para enlazarlas)' : ''));
+        return refresh();
+      });
+    }).catch(function () { opts.flash('Ese archivo no es una copia de Mesa DJ'); });
   }
 
   function genres() {
@@ -117,7 +206,8 @@
 
   function row(t, cls) {
     var r = el('div', cls);
-    r.appendChild(el('span', 'c-t', t.title || '(sin título)'));
+    if (!hasAudio(t)) r.className += ' noaudio';
+    r.appendChild(el('span', 'c-t', (hasAudio(t) ? '' : '○ ') + (t.title || '(sin título)')));
     r.appendChild(el('span', 'c-a', t.artist || ''));
     r.appendChild(el('span', 'c-g', t.genre || ''));
     r.appendChild(el('span', 'c-b', bpmTxt(t.bpm)));
@@ -128,7 +218,8 @@
 
   function renderManager() {
     if (D.mgr.hidden) return;
-    D.count.textContent = S.view.length + ' de ' + S.tracks.length + ' pistas';
+    var na = S.tracks.length - withAudio(S.tracks).length;
+    D.count.textContent = S.view.length + ' de ' + S.tracks.length + ' pistas' + (na ? ' (' + na + ' sin audio)' : '') + (S.usage || '');
     D.list.textContent = '';
     if (!S.tracks.length) {
       D.list.appendChild(el('div', 'lm-empty', 'Aún no hay pistas. Pulsa "+ Importar" y elige tus mp3: se guarda una copia dentro de la app.'));
@@ -207,8 +298,16 @@
       L.remove(t.id).then(function () { S.editId = null; opts.onRemoved(t.id); return refresh(); });
     });
     act.appendChild(del);
+    if (hasAudio(t)) {
+      var drop = el('button', 'lm-btn', 'Quitar audio (dejar datos)');
+      armable(drop, function () { return '¿Quitar audio? Toca otra vez'; }, function () {
+        L.dropAudio(t.id).then(function () { opts.flash('Audio quitado: los datos se quedan'); return refresh(); });
+      });
+      act.appendChild(drop);
+    }
     e.appendChild(act);
-    e.appendChild(el('small', 'lm-file', t.fileName + ' · ' + (t.size / 1048576).toFixed(1) + ' MB'));
+    e.appendChild(el('small', 'lm-file', t.fileName + ' · ' + (t.size / 1048576).toFixed(1) + ' MB' +
+      (hasAudio(t) ? '' : ' · SIN AUDIO: al cargarla te pedirá el archivo (o impórtalo de nuevo)')));
   }
 
   function update(id, patch) {
@@ -230,7 +329,14 @@
       }
       var f = files[i++];
       D.prog.textContent = 'Importando ' + i + '/' + files.length + ': ' + f.name;
-      if (S.tracks.some(function (t) { return t.fileName === f.name && t.size === f.size; })) { skipped++; return next(); }
+      var ex = S.tracks.filter(function (t) { return t.fileName === f.name && t.size === f.size; })[0];
+      if (ex && hasAudio(ex)) { skipped++; return next(); }
+      if (ex) {                                     // pista con datos pero sin audio: se le vuelve a poner
+        return f.arrayBuffer().then(function (ab) { return opts.decodeAnalyze(ab); }).then(function (r) {
+          return L.putAudio(ex.id, f, { peaks: r.wf.peaks, perSec: r.wf.perSec, bands: r.wf.bands },
+            ex.bpm ? null : { bpm: r.analysis ? r.analysis.bpm : 0, firstBeat: r.analysis ? r.analysis.firstBeat : 0 });
+        }).then(function () { added++; ex.hasAudio = true; }).catch(function () { failed++; }).then(next);
+      }
       return f.arrayBuffer().then(function (ab) {
         var tags = root.Id3 ? root.Id3.parse(ab) : {};
         return opts.decodeAnalyze(ab).then(function (r) {
