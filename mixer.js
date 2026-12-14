@@ -128,7 +128,9 @@
       // trim → EQ (graves, medios, agudos) → CFX (paso-bajo, paso-alto) → fader de canal
       c.trim.connect(c.low); c.low.connect(c.mid); c.mid.connect(c.hi);
       c.hi.connect(c.lp); c.lp.connect(c.hp); c.hp.connect(c.fader);
-      c.fader.connect(c.xf);
+      // Beat FX: después del fader de canal y antes del crossfader
+      if (root.BeatFx) { c.fx = new root.BeatFx(ctx); c.fx.connect(c.fader, c.xf); }
+      else c.fader.connect(c.xf);
       c.cueSend.gain.value = 0;
       c.hp.connect(c.cueSend);        // CUE del canal: después de EQ y CFX, antes del fader (como en la mesa)
       c.cueSend.connect(self.cueBus);
@@ -159,6 +161,7 @@
   Mixer.prototype.setMaster = function (v) { this._set(this.master.gain, masterGain(v)); };
 
   // Entrada del sampler: va al master, sin pasar por canales ni crossfader.
+  Mixer.prototype.fxUnit = function (i) { return this.ch[i].fx; };
   Mixer.prototype.samplerInput = function () { return this.master; };
 
   Mixer.prototype._updateOut = function () {

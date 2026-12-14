@@ -68,8 +68,8 @@
     var padsArea = el('div', 'padsarea');
     var modes = el('div', 'modes');
     d.modeBtns = [];
-    // PAD FX1/2 (y KEYBOARD / KEY SHIFT con SHIFT) llegan en la etapa 6; PAD FX1 queda atenuado
-    [['HOT CUE', 'KEYBOARD', false], ['PAD FX1', 'PAD FX2', true], ['BEAT JUMP', 'BEAT LOOP', false], ['SAMPLER', 'KEY SHIFT', false]].forEach(function (m, i) {
+    // KEYBOARD y KEY SHIFT (con SHIFT) no existen aquí: no hay key lock
+    [['HOT CUE', 'KEYBOARD', false], ['PAD FX1', 'PAD FX2', false], ['BEAT JUMP', 'BEAT LOOP', false], ['SAMPLER', 'KEY SHIFT', false]].forEach(function (m, i) {
       var b = UI.button({ label: m[0], sub: m[1], cls: 'mode' + (i === 0 ? ' sel' : ''), pending: m[2] });
       d.modeBtns.push(b);
       modes.appendChild(b.el);
@@ -191,19 +191,31 @@
     refs.mcueBtn = UI.button({ label: 'CUE', cls: 'hpcue' });
     right.appendChild(refs.mcueBtn.el);
     right.appendChild(el('div', 'fxtitle', 'BEAT FX'));
-    var sw = el('div', 'fxswitch pending');
-    ['1', '2', '1&2'].forEach(function (t) { sw.appendChild(el('span', '', t)); });
+    var sw = el('div', 'fxswitch');
+    refs.fxCh = [];
+    ['1', '2', '1&2'].forEach(function (t, k) {
+      var sp = el('span', k === 2 ? 'on' : '', t);
+      sp.addEventListener('pointerdown', function (e) { e.preventDefault(); if (refs.onFxCh) refs.onFxCh(k); });
+      refs.fxCh.push(sp);
+      sw.appendChild(sp);
+    });
     right.appendChild(sw);
     var sel = el('div', 'fxrow');
-    sel.appendChild(UI.button({ label: '▼', cls: 'small', pending: true }).el);
-    sel.appendChild(UI.button({ label: '▲', cls: 'small', pending: true }).el);
+    refs.fxDown = UI.button({ label: '▼', cls: 'small' });
+    refs.fxUp = UI.button({ label: '▲', cls: 'small' });
+    sel.appendChild(refs.fxDown.el); sel.appendChild(refs.fxUp.el);
     right.appendChild(sel);
     var beat = el('div', 'fxrow');
-    beat.appendChild(UI.button({ label: '◄', sub: 'AUTO', cls: 'small', pending: true }).el);
-    beat.appendChild(UI.button({ label: '►', sub: 'TAP', cls: 'small', pending: true }).el);
+    refs.fxBeatL = UI.button({ label: '◄', sub: 'AUTO', cls: 'small' });
+    refs.fxBeatR = UI.button({ label: '►', sub: 'TAP', cls: 'small' });
+    beat.appendChild(refs.fxBeatL.el); beat.appendChild(refs.fxBeatR.el);
     right.appendChild(beat);
-    right.appendChild(UI.knob({ label: 'LEVEL/DEPTH', min: 0, max: 1, def: 0.5, pending: true }).el);
-    right.appendChild(UI.button({ label: 'ON/OFF', sub: 'RELEASE FX', cls: 'round', pending: true }).el);
+    right.appendChild(UI.knob({
+      label: 'LEVEL/DEPTH', min: 0, max: 1, def: 0.5,
+      onChange: function (v) { if (refs.onFxDepth) refs.onFxDepth(v); }
+    }).el);
+    refs.fxOn = UI.button({ label: 'ON/OFF', sub: 'RELEASE FX', cls: 'round' });
+    right.appendChild(refs.fxOn.el);
     main.appendChild(right);
 
     m.appendChild(main);
@@ -223,8 +235,8 @@
     var refs = { decks: [], cueBtns: [] };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 5 · audio sin iniciar</div>' +
-                    '<div class="legend">Controles atenuados = próximas etapas</div>';
+    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 6 · audio sin iniciar</div>' +
+                    '<div class="fxinfo">BEAT FX · ECHO · 1</div>';
     refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar' });
     mid.appendChild(refs.outBtn.el);
     screenRoot.appendChild(mid);
@@ -238,6 +250,7 @@
     panelRoot.appendChild(d2.el);
     d1.load = refs.load1; d2.load = refs.load2;
     refs.status = mid.querySelector('.status');
+    refs.fxInfo = mid.querySelector('.fxinfo');
     return refs;
   }
 

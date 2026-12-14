@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 5
+# Mesa DJ · etapa 6
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -43,15 +43,26 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **BEAT JUMP**: ◄1 ►1 ◄4 ►4 ◄8 ►8 ◄16 ►16 pulsos. Si hay un bucle activo, el bucle viaja con la pista.
   - **BEAT LOOP** (SHIFT + BEAT JUMP): bucles de 1/4, 1/2, 1, 2, 4, 8, 16 y 32 pulsos. Otro tamaño con el bucle activo lo cambia manteniendo la entrada; el mismo pad otra vez lo suelta. El pad del bucle activo se enciende.
   - **SAMPLER**: 8 huecos compartidos por los dos decks. Toca un pad vacío (＋) y elige un audio corto; tócalo otra vez para dispararlo (one-shot; si ya suena, reinicia). **SHIFT + pad**: para el sample y, si no suena, lo descarga. Va directo al master. Los samples viven solo en memoria: al recargar la página hay que volver a cargarlos.
-  - **PAD FX1/FX2, KEYBOARD y KEY SHIFT**: PAD FX llega con los efectos (etapa 6); KEYBOARD y KEY SHIFT no existen aquí porque no hay *key lock*.
+  - **PAD FX1** y **PAD FX2** (SHIFT + PAD FX1): efectos momentáneos sobre el canal de ese deck; suenan mientras mantienes el pad.
+    - FX1: ROLL 1/4 · 1/2 · 1 · 2 (arriba) · ECHO 1/2 · ECHO 1 · TRANS 1/4 · FILTER 1 (abajo).
+    - FX2: ROLL 1/16 · 1/8 · 4 · 8 (arriba) · ECHO 3/4 · REVERB · FLANGER 2 · FILTER 4 (abajo).
+    - El **ROLL** repite un trozo ajustado a la rejilla y al soltar la pista sigue donde estaría (*slip*): no pierdes el compás. El eco deja sonar su cola al soltar.
+  - **KEYBOARD y KEY SHIFT** no existen aquí porque no hay *key lock*.
 - **Auriculares** (la tablet tiene una sola salida de audio, así que se simula así; botón **SALIDA** en la pantalla central, pulsa para cambiar):
   - **MASTER** (por defecto): solo se oye el master, como hasta ahora. CUE y MIX no se oyen.
   - **AURIC.**: se oye lo que sonaría en los auriculares de la mesa: **MIX** reparte entre CUE (izquierda) y MASTER (derecha), con el centro al máximo en los dos, y **LEVEL** sube el volumen.
   - **SPLIT**: truco de "cable divisor": oreja izquierda = solo el CUE, oreja derecha = solo el master (los dos en mono). Es lo mejor para practicar a oído la mezcla con una sola salida, porque oyes la pista que preparas en una oreja y lo que sale a la sala en la otra.
   - **CUE** de cada canal: manda ese canal a los auriculares, después de EQ y CFX y antes del fader (puedes oírlo con el fader abajo). El **CUE del master** fuerza que el master suene en los auriculares aunque MIX esté hacia CUE.
+- **BEAT FX** (columna derecha del mezclador):
+  - **1 / 2 / 1&2**: a qué canal se aplica. El efecto va después del fader de canal y antes del crossfader, como en la mesa (no se oye por el CUE).
+  - **▼ ▲**: elige el efecto: ECHO, REVERB, FLANGER, FILTER (barrido de filtro) y TRANS (cortes rítmicos).
+  - **◄ ►**: el tiempo del efecto en pulsos (1/8 a 8). **SHIFT + ◄** = AUTO (usa el BPM de la pista); **SHIFT + ►** = TAP (marca el tempo con toques).
+  - **LEVEL/DEPTH**: cantidad de efecto. **ON/OFF**: lo enciende y lo apaga (el eco y la reverb dejan sonar la cola). **SHIFT + ON/OFF** = RELEASE FX: lo apaga cortando también la cola.
+  - La pantalla central muestra el efecto, el tiempo, el BPM y si está encendido.
+- **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
 
-Los controles **atenuados** están dibujados pero se activan en etapas posteriores.
+Los controles **atenuados** (MIC LEVEL, SMART CFX, SMART FADER y el selector BROWSE) están dibujados para que el panel se parezca a la mesa, pero no hacen nada aquí.
 
 ## Hoja de ruta
 1. **Hecho:** panel completo, cargar, play, cue, tempo, BPM, waveform y rejilla de pulsos.
@@ -59,7 +70,7 @@ Los controles **atenuados** están dibujados pero se activan en etapas posterior
 3. **Hecho:** EQ de 3 bandas y CFX.
 4. **Hecho:** jogs (pitch bend y búsqueda), SYNC (+ SHIFT para el rango de tempo) y bucles.
 5. **Hecho:** pads (hot cues, beat jump, beat loop, sampler) y escucha por auriculares (CUE, MIX, LEVEL, salida SPLIT).
-6. Beat FX, PAD FX y modo app instalable (funciona sin conexión).
+6. **Hecho:** Beat FX, PAD FX (con roll y *slip*) y app instalable que funciona sin conexión.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -68,6 +79,8 @@ Los controles **atenuados** están dibujados pero se activan en etapas posterior
 | `engine.js` | Motor de audio de un deck: play, pausa, cue, tempo, seek, jog, SYNC, bucles, hot cues y beat jump |
 | `mixer.js` | Mezclador: trim, EQ, CFX, fader de canal, crossfader, master, enrutado de auriculares, limitador y vúmetro |
 | `sampler.js` | Sampler de 8 huecos |
+| `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
+| `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |
 | `waveform.js` | Cálculo y dibujo de las ondas |
 | `controls.js` | Botón, knob y fader táctiles (multitáctil) |
 | `panel.js` | Maqueta del panel y la pantalla |
@@ -79,6 +92,8 @@ Los controles **atenuados** están dibujados pero se activan en etapas posterior
 - La detección de BPM es una estimación; en pistas con ritmo poco marcado puede fallar. Usa ½ / ×2.
 - El audio por Bluetooth añade retardo: usa auriculares con cable.
 - Una tablet saca el audio por un solo dispositivo: los auriculares de la mesa real son una salida aparte, aquí se simulan con los modos AURIC. y SPLIT.
+- Los efectos con oscilación (FLANGER, FILTER, TRANS) siguen el tempo pero no arrancan alineados con el compás; el eco sí cae a pulso.
+- La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
 - Los hot cues no se guardan: al cargar otra pista o recargar la página se pierden.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.

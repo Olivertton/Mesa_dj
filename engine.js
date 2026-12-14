@@ -32,6 +32,7 @@
     this.loopActive = false;
     this._grainT = -1;
     this.hotcues = [null, null, null, null, null, null, null, null]; // 8 hot cues (s de pista)
+    this._roll = null;        // roll activo (PAD FX): posición y momento en que empezó
     this._returnPos = 0;      // adónde vuelve la pista al soltar CUE o un hot cue en vista previa
   }
 
@@ -121,6 +122,7 @@
     this.loopStart = this.loopEnd = null;
     this.loopActive = false;
     this.hotcues = [null, null, null, null, null, null, null, null];
+    this._roll = null;
   };
 
   Deck.prototype.play = function () {
@@ -391,6 +393,30 @@
     this.loopStart = start; this.loopEnd = start + len;
     this.loopActive = true;
     this._applyLoop();
+  };
+
+  /* ---------- etapa 6: roll (PAD FX) ----------
+   * Mientras se mantiene el pad, repite un trozo de `beats` pulsos ajustado a la rejilla; al soltar, la pista
+   * continúa donde estaría si no hubiera habido roll (slip), así no se pierde el compás. */
+  Deck.prototype.rollStart = function (beats) {
+    if (!this.buffer || !this.playing || this._roll) return false;
+    var p = this.position(), len = beats * 60 / (this.bpm || 120), fb = this.bpm ? this.firstBeat : 0;
+    var start = Math.max(0, fb + Math.floor((p - fb) / len) * len);
+    if (start + len > this.buffer.duration) return false;
+    this._roll = { pos: p, t: this.ctx.currentTime, ls: this.loopStart, le: this.loopEnd, la: this.loopActive };
+    this.loopStart = start; this.loopEnd = start + len; this.loopActive = true;
+    this._startSource(p);
+    return true;
+  };
+
+  Deck.prototype.rollEnd = function () {
+    var r = this._roll;
+    if (!r) return;
+    this._roll = null;
+    var slip = r.pos + (this.ctx.currentTime - r.t) * this.rate;
+    this.loopStart = r.ls; this.loopEnd = r.le; this.loopActive = r.la;
+    if (this.playing) this._startSource(Math.min(slip, this.buffer.duration));
+    else this.pos = Math.min(slip, this.buffer.duration);
   };
 
   var api = Deck;

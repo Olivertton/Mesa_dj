@@ -145,7 +145,7 @@ html, body {
   display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none;
   cursor: pointer; --c: #888; overflow: hidden;
 }
-.pad .pl { font-size: calc(var(--fs) * .95); font-weight: 700; color: var(--dim); pointer-events: none; text-align: center; line-height: 1; padding: 0 2px; }
+.pad .pl { white-space: pre-line; font-size: calc(var(--fs) * .95); font-weight: 700; color: var(--dim); pointer-events: none; text-align: center; line-height: 1; padding: 0 2px; }
 .pad.set { background: color-mix(in srgb, var(--c) 38%, #0f1014); border-color: var(--c); }
 .pad.set .pl { color: #fff; }
 .pad.lit { background: var(--c); border-color: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); }
@@ -206,6 +206,9 @@ html, body {
 .led.on:nth-child(1) { background: #ff4b4b; box-shadow: 0 0 5px #ff4b4b88; }
 .fxtitle { margin-top: 2px; }
 .fxswitch { display: flex; gap: 10px; background: #0d0e12; border: 1px solid var(--line); padding: 3px 8px; border-radius: 4px; }
-.fxswitch span { font-size: var(--fs); color: var(--dim); }
+.fxswitch span { font-size: var(--fs); color: var(--dim); cursor: pointer; touch-action: none; padding: 1px 3px; }
+.fxswitch span.on { color: var(--accent); font-weight: 700; }
+.fxinfo { color: var(--accent); font-size: clamp(8px, 1.5vh, 12px); font-weight: 600; }
+.fxinfo.off { color: var(--dim); }
 .fxrow { display: flex; gap: 4px; }
 .m-xf { padding: 0 6%; }

@@ -26,6 +26,7 @@
       audio.sampler = new Sampler(audio.ctx, audio.mixer.samplerInput(), 8);
       decks.forEach(function (d, i) { d.init(audio.ctx, audio.mixer.input(i)); });
     }
+    requestWake();
     if (audio.ctx.state !== 'running') audio.ctx.resume();
     return audio.ctx;
   }
@@ -286,13 +287,14 @@
     padMode[i] = mode;
     var ui = refs.decks[i];
     ui.modeBtns.forEach(function (b, k) {
-      var on = (mode === 'hotcue' && k === 0) || (mode === 'beatjump' && k === 2) || (mode === 'beatloop' && k === 2) || (mode === 'sampler' && k === 3);
+      var on = (mode === 'hotcue' && k === 0) || ((mode === 'fx1' || mode === 'fx2') && k === 1) ||
+               ((mode === 'beatjump' || mode === 'beatloop') && k === 2) || (mode === 'sampler' && k === 3);
       b.el.classList.toggle('sel', on);
       var sub = b.el.querySelector('.sub');
-      if (sub) sub.classList.toggle('on', on && mode === 'beatloop');
+      if (sub) sub.classList.toggle('on', on && (mode === 'beatloop' || mode === 'fx2'));
     });
     padShown[i] = [];
-    var lbl = { hotcue: 'HOT CUE', beatjump: 'BEAT JUMP', beatloop: 'BEAT LOOP', sampler: 'SAMPLER' }[mode];
+    var lbl = { hotcue: 'HOT CUE', fx1: 'PAD FX1', fx2: 'PAD FX2', beatjump: 'BEAT JUMP', beatloop: 'BEAT LOOP', sampler: 'SAMPLER' }[mode];
     flash('Deck ' + (i + 1) + ': ' + lbl);
   }
 
@@ -303,6 +305,7 @@
       if (shift[i]) d.hotCueDelete(k); else d.hotCuePress(k);
     } else if (m === 'beatjump') d.beatJump(BEAT_JUMPS[k]);
     else if (m === 'beatloop') d.beatLoop(BEAT_LOOPS[k]);
+    else if (m === 'fx1' || m === 'fx2') padFxDown(i, k);
     else if (m === 'sampler') {
       var sp = audio.sampler;
       if (shift[i]) {                                   // SHIFT: parar si suena; si no, descargar el hueco
@@ -311,13 +314,17 @@
       else { targetSample = k; targetDeck = null; fileInput.click(); }  // hueco vacío: elegir el audio
     }
   }
-  function padUp(i) { if (padMode[i] === 'hotcue') decks[i].hotCueUp(); }
+  function padUp(i, k) {
+    if (padMode[i] === 'hotcue') decks[i].hotCueUp();
+    else if (padFxPad[i] === k) padFxUp(i);
+  }
 
   function setupPads(i) {
     var ui = refs.decks[i];
     [0, 1, 2, 3].forEach(function (k) {
       ui.modeBtns[k].btn.addEventListener('pointerdown', function () {
         if (k === 0) { if (shift[i]) flash('KEYBOARD / KEY SHIFT: no disponible (sin key lock)'); else setPadMode(i, 'hotcue'); }
+        else if (k === 1) setPadMode(i, shift[i] ? 'fx2' : 'fx1');
         else if (k === 2) setPadMode(i, shift[i] ? 'beatloop' : 'beatjump');
         else if (k === 3) { if (shift[i]) flash('KEYBOARD / KEY SHIFT: no disponible (sin key lock)'); else setPadMode(i, 'sampler'); }
       });
@@ -329,7 +336,7 @@
         p.el.classList.add('down');
         padDown(i, k);
       });
-      function up() { if (p.el.classList.contains('down')) { p.el.classList.remove('down'); padUp(i); } }
+      function up() { if (p.el.classList.contains('down')) { p.el.classList.remove('down'); padUp(i, k); } }
       p.el.addEventListener('pointerup', up);
       p.el.addEventListener('pointercancel', up);
       p.el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -346,6 +353,10 @@
         var hc = d.hotcues[k];
         label = String(k + 1);
         if (hc !== null) cls += (d.playing && Math.abs(d.position() - hc) < 0.12) ? ' lit' : ' set';
+      } else if (m === 'fx1' || m === 'fx2') {
+        var pf = PAD_FX[m][k]; color = FX_COLORS[pf[0]];
+        label = (pf[0] === 'FILTER' ? 'FILT' : pf[0]) + ' ' + BeatFx.beatLabel(pf[1]);
+        cls += padFxPad[i] === k ? ' lit' : ' set';
       } else if (m === 'beatjump') {
         var j = BEAT_JUMPS[k]; label = (j < 0 ? '◄ ' : '► ') + beatLabel(j); cls += ' set'; color = '#3da9ff';
       } else if (m === 'beatloop') {
@@ -358,6 +369,7 @@
       }
       var key = cls + '|' + label + '|' + color;
       if (padShown[i][k] === key) continue;
+      if (label.indexOf(' ') > 0 && (m === 'fx1' || m === 'fx2')) label = label.replace(' ', '\n');
       padShown[i][k] = key;
       var p = ui.pads[k];
       p.el.className = cls + (p.el.classList.contains('down') ? ' down' : '');
@@ -394,6 +406,113 @@
     flash('Salida ' + OUT_MODES[m] + ': ' + OUT_HINT[m]);
   });
 
+  // ---- etapa 6: Beat FX y PAD FX -----------------------------------------
+  var FX_COLORS = { ROLL: '#3da9ff', ECHO: '#ff9a1f', REVERB: '#2fd0d0', FLANGER: '#ffd23d', FILTER: '#a06bff', TRANS: '#ff4fa3' };
+  // [efecto, pulsos] de cada pad (fila de arriba: pads 1-4; fila de abajo: pads 5-8)
+  var PAD_FX = {
+    fx1: [['ROLL', 0.25], ['ROLL', 0.5], ['ROLL', 1], ['ROLL', 2], ['ECHO', 0.5], ['ECHO', 1], ['TRANS', 0.25], ['FILTER', 1]],
+    fx2: [['ROLL', 0.0625], ['ROLL', 0.125], ['ROLL', 4], ['ROLL', 8], ['ECHO', 0.75], ['REVERB', 1], ['FLANGER', 2], ['FILTER', 4]]
+  };
+  var fxState = { type: 0, beat: 4, depth: 0.5, on: false, ch: 2, auto: true, tap: 0 };
+  var padFxPad = [null, null], taps = [];
+
+  function anyShift() { return shift[0] || shift[1]; }
+
+  // BPM que usa el Beat FX: AUTO = el del deck del canal elegido (o el que suene); TAP = el marcado a mano.
+  function fxBpm() {
+    if (!fxState.auto && fxState.tap) return fxState.tap;
+    var a = decks[fxState.ch === 1 ? 1 : 0], b = decks[fxState.ch === 1 ? 0 : 1];
+    if (a.playing && a.bpm) return a.currentBpm();
+    if (b.playing && b.bpm) return b.currentBpm();
+    return a.currentBpm() || b.currentBpm() || 120;
+  }
+
+  function applyBeatFx() {
+    if (!audio.mixer || !audio.mixer.fxUnit(0)) return;
+    var bpm = Math.round(fxBpm() * 10) / 10;
+    for (var i = 0; i < 2; i++) {
+      if (padFxPad[i] !== null) continue;              // mientras un PAD FX está pulsado, manda él
+      audio.mixer.fxUnit(i).set({
+        type: BeatFx.TYPES[fxState.type], beats: BeatFx.BEATS[fxState.beat], bpm: bpm,
+        depth: fxState.depth, on: fxState.on && (fxState.ch === i || fxState.ch === 2)
+      });
+    }
+  }
+
+  var fxShown = '';
+  function updateFxInfo() {
+    var t = 'BEAT FX ' + BeatFx.TYPES[fxState.type] + ' · ' + BeatFx.beatLabel(BeatFx.BEATS[fxState.beat]) +
+            ' · ' + (fxState.auto ? 'AUTO ' : 'TAP ') + fxBpm().toFixed(1) + (fxState.on ? ' · ON' : '');
+    if (t === fxShown) return;
+    fxShown = t;
+    refs.fxInfo.textContent = t;
+    refs.fxInfo.classList.toggle('off', !fxState.on);
+    refs.fxOn.setOn(fxState.on);
+  }
+
+  function padFxDown(i, k) {
+    var pf = PAD_FX[padMode[i]][k], d = decks[i];
+    if (padFxPad[i] !== null) return;                  // un efecto de pad a la vez por deck
+    if (pf[0] === 'ROLL') { if (!d.rollStart(pf[1])) return; }
+    else {
+      if (!audio.mixer || !audio.mixer.fxUnit(i)) return;
+      audio.mixer.fxUnit(i).set({ type: pf[0], beats: pf[1], bpm: d.currentBpm() || 120, depth: 0.75, on: true });
+    }
+    padFxPad[i] = k;
+  }
+  function padFxUp(i) {
+    var pf = PAD_FX[padMode[i]] ? PAD_FX[padMode[i]][padFxPad[i]] : null;
+    if (pf && pf[0] === 'ROLL') decks[i].rollEnd();
+    else if (audio.mixer && audio.mixer.fxUnit(i)) audio.mixer.fxUnit(i).set({ on: false }); // la cola del eco sigue sonando
+    padFxPad[i] = null;
+    applyBeatFx();
+  }
+
+  function press(b, fn) { b.btn.addEventListener('pointerdown', fn); }
+  press(refs.fxUp, function () { fxState.type = (fxState.type + 1) % BeatFx.TYPES.length; });
+  press(refs.fxDown, function () { fxState.type = (fxState.type + BeatFx.TYPES.length - 1) % BeatFx.TYPES.length; });
+  press(refs.fxBeatL, function () {
+    if (anyShift()) { fxState.auto = true; flash('Beat FX: BPM automático'); }
+    else fxState.beat = Math.max(0, fxState.beat - 1);
+  });
+  press(refs.fxBeatR, function () {
+    if (!anyShift()) { fxState.beat = Math.min(BeatFx.BEATS.length - 1, fxState.beat + 1); return; }
+    var now = performance.now();                       // SHIFT + ►: TAP (marca el tempo con toques)
+    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(now);
+    if (taps.length > 5) taps.shift();
+    if (taps.length >= 2) {
+      fxState.tap = Math.round(60000 * (taps.length - 1) / (taps[taps.length - 1] - taps[0]) * 10) / 10;
+      fxState.auto = false;
+    }
+  });
+  press(refs.fxOn, function () {
+    if (anyShift()) {                                  // SHIFT + ON/OFF: RELEASE FX (apaga y corta la cola)
+      fxState.on = false;
+      if (audio.mixer && audio.mixer.fxUnit(0)) { audio.mixer.fxUnit(0).release(); audio.mixer.fxUnit(1).release(); }
+    } else fxState.on = !fxState.on;
+  });
+  refs.onFxDepth = function (v) { fxState.depth = v; };
+  refs.onFxCh = function (k) {
+    fxState.ch = k;
+    refs.fxCh.forEach(function (sp, j) { sp.classList.toggle('on', j === k); });
+  };
+
+  // ---- pantalla encendida mientras se usa ----------------------------------
+  var wake = null;
+  function requestWake() {
+    if (wake || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then(function (w) {
+      wake = w; w.addEventListener('release', function () { wake = null; });
+    }).catch(function () { /* sin permiso: no pasa nada */ });
+  }
+  document.addEventListener('visibilitychange', function () { if (audio.ctx) requestWake(); });
+
+  // ---- app instalable y sin conexión ---------------------------------------
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* sin service worker: funciona igual con conexión */ });
+  }
+
   // mezclador: guardan la posición del control y, si el audio ya está en marcha, la aplican
   refs.onTrim = function (i, v) { mixState.trim[i] = v; if (audio.mixer) audio.mixer.setTrim(i, v); };
   refs.onEq = function (i, band, v) { mixState.eq[i][band] = v; if (audio.mixer) audio.mixer.setEq(i, band, v); };
@@ -403,7 +522,7 @@
   refs.onMaster = function (v) { mixState.master = v; if (audio.mixer) audio.mixer.setMaster(v); };
 
   // asa para depurar desde la consola del navegador
-  window.MesaDJ = { audio: audio, decks: decks, mixState: mixState, padMode: padMode };
+  window.MesaDJ = { audio: audio, decks: decks, mixState: mixState, padMode: padMode, fxState: fxState };
 
   // ---- bucle de dibujo ---------------------------------------------------
   var jogAngle = [null, null], ringPct = [null, null], lastStatus = 0;
@@ -451,6 +570,8 @@
       var pct = dur ? Math.round(pos / dur * 1000) / 10 : 0;
       if (pct !== ringPct[i]) { ringPct[i] = pct; ui.jog.style.setProperty('--p', pct + '%'); }
     }
+    applyBeatFx();
+    updateFxInfo();
     if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;
       var c = audio.ctx;
