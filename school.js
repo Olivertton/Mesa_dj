@@ -27,6 +27,15 @@
     var m = ((b % 64) + 64) % 64;
     return m > 32 ? m - 64 : m;            // negativo = antes del 1, positivo = después
   }
+  // Igual que offPhrase, pero con lo que el oído está oyendo ahora (descuenta el retardo de salida de la tablet)
+  function offPhraseHeard(d) {
+    var c = A.audio && A.audio.ctx, lat = c ? (c.outputLatency || c.baseLatency || 0) : 0;
+    var b = beatsOf(d);
+    if (b === null) return null;
+    b -= lat * d.rate / period(d);
+    var m = ((b % 64) + 64) % 64;
+    return m > 32 ? m - 64 : m;
+  }
   function inPhraseBar(d) { var b = beatsOf(d); return b === null ? null : Math.floor(((b % 64) + 64) % 64 / 4); } // 0..15
   // Diferencia de fase entre los pulsos de los dos decks, en ms (el camino más corto).
   function driftMs() {
@@ -127,13 +136,13 @@
       steps: [Q.load1, Q.one1, Q.play1only,
         { t: 'Cuenta con el contador (F · compás/16 · ●○○○) y escucha: cada frase suele cambiar algo. Pulsa ¡AHORA! justo en el 1 de la próxima frase.',
           tap: '¡AHORA!', live: function () { var b = inPhraseBar(A.decks[0]); return b === null ? '' : 'Compás ' + (b + 1) + ' de 16'; },
-          onTap: function (s) { (s.taps = s.taps || []).push(offPhrase(A.decks[0])); return s.taps.length >= 1; } },
+          onTap: function (s) { (s.taps = s.taps || []).push(offPhraseHeard(A.decks[0])); return s.taps.length >= 1; } },
         { t: 'Otra vez, en el 1 de la siguiente frase. Intenta mirar menos el contador y escuchar más.', tap: '¡AHORA!',
           live: function () { var b = inPhraseBar(A.decks[0]); return b === null ? '' : 'Compás ' + (b + 1) + ' de 16'; },
-          onTap: function (s) { s.taps.push(offPhrase(A.decks[0])); return true; } },
+          onTap: function (s) { s.taps.push(offPhraseHeard(A.decks[0])); return true; } },
         { t: 'Y la última, esta vez sin mirar el contador (tapado): solo escuchando.', tap: '¡AHORA!',
           setup: function () { var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = 'hidden'; },
-          onTap: function (s) { s.taps.push(offPhrase(A.decks[0])); var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = ''; return true; } }
+          onTap: function (s) { s.taps.push(offPhraseHeard(A.decks[0])); var p = document.querySelector('.dscreen.d1 .dphrase'); if (p) p.style.visibility = ''; return true; } }
       ] },
     { id: 'eq', level: 0, title: 'Ganancia, EQ y filtro', desc: 'Ajusta el volumen de entrada con TRIM y escucha qué quita cada banda de la EQ y el filtro CFX.',
       steps: [Q.load1, Q.play1only,
@@ -303,6 +312,7 @@
 
   // ---------- desarrollo de la lección ----------
   function start(lesson) {
+    if (D.sum) closeSummary();
     if (root.MixGames && root.MixGames.active()) root.MixGames.stop();
     cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0, shown: -1 };
     D.mgr.hidden = true;
@@ -345,7 +355,7 @@
 
   function tick() {
     if (root.MixGames) root.MixGames.tick();
-    if (!cur) return;
+    if (!cur || cur.finished) return;
     var now = performance.now(), dt = Math.min(0.2, (now - cur.last) / 1000), s = cur.s;
     cur.last = now;
     if (cur.L.watch) cur.L.watch(s);
@@ -362,40 +372,151 @@
     if (st.ok && st.ok(s)) advance();
   }
 
+
+  // ---------- qué has practicado y para qué te sirve (se muestra al terminar cada lección) ----------
+  var INFO = {
+    deck: { did: ['Arrancar y parar con PLAY', 'Fijar un punto CUE con la pista parada', 'Preescuchar manteniendo CUE', 'Guardar un hot cue y saltar a él sonando'],
+      why: 'Es lo que harás antes de cada mezcla: dejar la siguiente pista parada en el punto exacto (el 1 de su frase) para lanzarla a tiempo. Los hot cues te llevan al instante al drop o al break. En la FLX4 están en los mismos botones y pads (modo HOT CUE), y rekordbox los guarda con cada pista.' },
+    phrase: { did: ['Seguir el contador de frases (16 compases de 4 pulsos)', 'Anticipar el 1 de cada frase', 'Encontrarlo solo de oído, sin mirar'],
+      why: 'Las transiciones suenan bien cuando empiezan y acaban en el 1 de una frase: ahí es donde la música cambia (entra el bajo, llega el break…). En una sesión no siempre mirarás la pantalla, así que contar de oído es la base de todo lo demás.' },
+    eq: { did: ['Ajustar la ganancia con TRIM mirando el vúmetro', 'Quitar y devolver graves y agudos con la EQ', 'Abrir y cerrar el filtro CFX hacia los dos lados'],
+      why: 'Igualar el volumen con TRIM evita saltos al cambiar de tema y que la mesa sature. La EQ, sobre todo LOW, es tu herramienta principal en techno: dos bajos a la vez emborronan la mezcla. El filtro sirve para entrar o sacar un tema con más gracia. En la FLX4 están en el mismo sitio de cada canal.' },
+    tempo: { did: ['Preescuchar el deck 2 por los auriculares', 'Igualar el BPM con el fader de tempo, sin SYNC', 'Cuadrar los bombos con el anillo del jog'],
+      why: 'Es la habilidad que distingue a quien mezcla de verdad. La FLX4 tiene SYNC, pero si la rejilla de una pista falla, o pinchas en otra mesa, cuadrar a oído te salva la mezcla. Recuerda: el fader de tempo corrige la velocidad; el jog, el momento.' },
+    nudge: { did: ['Reconocer el descuadre ("galope")', 'Saber si el deck va delante (frenar) o detrás (empujar)', 'Corregir con empujones cortos y ajustar el tempo'],
+      why: 'Aunque iguales el BPM, dos pistas se acaban separando un poco. Corregirlo con el jog sin que se note es lo que harás todo el rato durante una mezcla larga.' },
+    entry: { did: ['Preparar el deck 2 en su 1 con los graves quitados', 'Igualar el tempo a oído', 'Lanzarlo en el 1 de la frase', 'Mantenerlo cuadrado 8 compases'],
+      why: 'Es exactamente el arranque de cada transición en una sesión real. Si esto te sale solo, todas las transiciones del nivel 3 se vuelven fáciles.' },
+    blend: { did: ['Entrar con los graves quitados', 'Subir el fader poco a poco', 'Cruzar los graves en el 1 de una frase', 'Sacar el tema que se va'],
+      why: 'La transición más usada en techno: dos temas sonando juntos varios compases sin que se note el cambio. Con la FLX4 harás los mismos movimientos: LOW, fader de canal y el contador de frases en la pantalla de rekordbox.' },
+    swap: { did: ['Entrar con todo menos el bajo', 'Cambiar los graves de golpe en el 1', 'Sacar el tema viejo a tiempo'],
+      why: 'Un cruce de graves de golpe en el 1 da impacto: el bajo nuevo llega justo cuando la frase cambia. Es rápido y muy de hard techno, ideal cuando los temas tienen mucha energía.' },
+    echo: { did: ['Preparar el eco a 1/2 o 1 pulso en el canal que sale', 'Encenderlo en el último compás', 'Cortar el tema y lanzar el nuevo en el 1'],
+      why: 'Una salida rápida para cambiar de energía o de estilo, o cuando dos temas no casan bien juntos. En la FLX4 el Beat FX funciona igual: elige ECHO, el canal y el tiempo, y ON/OFF.' },
+    loopext: { did: ['Hacer un bucle de 8 pulsos en el 1 de un compás', 'Mezclar mientras el bucle suena', 'Soltar el bucle al terminar'],
+      why: 'Cuando el tema se acaba y aún no tienes lista la siguiente (o quieres más tiempo para mezclar), un bucle te lo da sin que se note. Lánzalo siempre en el 1 de un compás.' },
+    filterout: { did: ['Entrar y cruzar los graves en el 1', 'Cerrar poco a poco el filtro paso-alto del tema que sale', 'Bajar su fader y dejar el filtro al centro'],
+      why: 'Un barrido lento de filtro saca un tema de forma suave y musical, y crea tensión. Es el knob CFX (FILTER) de cada canal de la FLX4.' }
+  };
+
+  // ---------- resumen al terminar (lecciones y juegos de mezcla) ----------
+  function buildSummary() {
+    var o = D.sum = el('div', 'summary'); o.hidden = true;
+    var c = D.sumCard = o.appendChild(el('div', 'sum-card'));
+    D.sumTitle = c.appendChild(el('h2', ''));
+    D.sumStars = c.appendChild(el('div', 'sum-stars'));
+    D.sumRank = c.appendChild(el('div', 'sum-rank'));
+    D.sumBody = c.appendChild(el('div', 'sum-body'));
+    D.sumBtns = c.appendChild(el('div', 'sum-btns'));
+    document.body.appendChild(o);
+  }
+  function section(title, node) { var s = el('div', 'sum-sec'); s.appendChild(el('h4', '', title)); s.appendChild(node); return s; }
+  function openSummary(title, starsN, rankLine, sections, buttons) {
+    D.sumTitle.textContent = title;
+    D.sumStars.textContent = '';
+    if (starsN != null) for (var i = 0; i < 3; i++) {
+      var st = D.sumStars.appendChild(el('span', i < starsN ? 'on' : '', '★'));
+      st.style.animationDelay = (0.25 + i * 0.25) + 's';
+    }
+    D.sumStars.hidden = starsN == null;
+    D.sumRank.textContent = rankLine || ''; D.sumRank.hidden = !rankLine;
+    D.sumBody.textContent = '';
+    sections.forEach(function (s) { D.sumBody.appendChild(s); });
+    D.sumBtns.textContent = '';
+    buttons.forEach(function (b) {
+      var x = D.sumBtns.appendChild(el('button', 'lm-btn' + (b[2] ? ' acc' : ''), b[0]));
+      x.addEventListener('click', function () { closeSummary(); b[1](); });
+    });
+    D.sum.hidden = false;
+    D.sum.classList.remove('show'); void D.sum.offsetWidth; D.sum.classList.add('show');   // animación de entrada
+    D.sumBody.scrollTop = 0;
+  }
+  function closeSummary() { D.sum.classList.remove('show'); D.sum.hidden = true; }
+
+  function rankOf(tot) { var r = RANKS[0]; RANKS.forEach(function (x) { if (tot >= x[0]) r = x; }); return r; }
+  function totalStars(prog) { var t = 0; LESSONS.forEach(function (L) { t += stars(prog[L.id]); }); return t; }
+
+  function lessonSummary(L, rows, before, after, totBefore, totAfter) {
+    var info = INFO[L.id] || { did: [], why: '' }, secs = [];
+    var did = el('ul', 'sum-list');
+    info.did.forEach(function (d) { did.appendChild(el('li', '', d)); });
+    secs.push(section('Lo que has practicado', did));
+    var res = el('div', 'sum-res');
+    rows.forEach(function (r) {
+      var line = res.appendChild(el('div', 'sc-res ' + (r[0] ? 'good' : 'bad')));
+      line.appendChild(el('span', 'sc-mark', r[0] ? '✓' : '✗'));
+      line.appendChild(el('span', 'sc-lab', r[1]));
+      line.appendChild(el('span', 'sc-val', r[2]));
+      if (!r[0] && r[3]) line.appendChild(el('small', '', (r[4] ? 'Objetivo: ' + r[4] + '. ' : '') + r[3]));
+    });
+    secs.push(section('Tu resultado', res));
+    if (info.why) secs.push(section('Para qué te sirve', el('p', '', info.why)));
+    var gained = totAfter - totBefore, rb = rankOf(totBefore), ra = rankOf(totAfter);
+    var rankLine = (gained > 0 ? '+' + gained + ' ★ · ' : '') + 'Rango: ' + (ra !== rb ? rb[1] + ' → ' + ra[1] + ' ¡subes!' : ra[1]) + ' · ' + totAfter + '/' + LESSONS.length * 3 + ' ★';
+    var idx = LESSONS.indexOf(L), next = LESSONS[idx + 1], btns = [];
+    // cómo se ganan las estrellas y qué falta para la siguiente
+    var bad = rows.filter(function (r) { return !r[0]; }), howTo = el('div', 'sum-how');
+    howTo.appendChild(el('p', '', '★★★ = todo en verde · ★★ = al menos el 60 % en verde · ★ = lección completada. Se guarda tu mejor resultado.'));
+    if (bad.length) {
+      var need = Math.max(0, Math.ceil(rows.length * 0.6) - (rows.length - bad.length));
+      howTo.appendChild(el('p', 'sum-need', after < 2 && need > 0 ? 'Para ★★ te falta poner en verde ' + need + ' más; para ★★★, todo:' : 'Para ★★★ te falta poner en verde:'));
+      var ul = howTo.appendChild(el('ul', 'sum-list'));
+      bad.forEach(function (r) { ul.appendChild(el('li', '', r[1] + (r[4] ? ': objetivo ' + r[4] : '') + ' (tú: ' + r[2] + ')')); });
+    } else howTo.appendChild(el('p', 'sum-need good', '¡Todo en verde! Tienes las 3 estrellas.'));
+    secs.splice(2, 0, section('Estrellas', howTo));
+    if (next) btns.push(['Siguiente: ' + next.title, function () { start(next); }, true]);
+    btns.push(['Repetir', function () { start(L); }, !next]);
+    btns.push(['Lecciones', function () { root.School.open(); }]);
+    btns.push(['Seguir tocando', function () { }]);
+    openSummary('¡' + L.title + ' completada!', after, rankLine, secs, btns);
+  }
+
   function finish() {
     var s = cur.s, L = cur.L, rows = [];
-    function r(okv, label, val, tip) { rows.push([okv, label, val, tip]); }
+    function r(okv, label, val, tip, goal) { rows.push([okv, label, val, tip, goal || '']); }
     function beatsTxt(x) { var a = Math.abs(x); return a < 0.25 ? 'en el 1' : a.toFixed(1) + ' pulsos ' + (x < 0 ? 'antes' : 'tarde'); }
-    if (s.taps && s.taps.length) {
-      var avgT = s.taps.reduce(function (a, b) { return a + Math.abs(b); }, 0) / s.taps.length;
-      r(avgT <= 1, 'Frases contadas', s.taps.map(beatsTxt).join(' · '), 'Cuenta los compases de 4 en 4 y fíjate en los cambios: casi siempre algo entra o sale en el 1.');
-    }
-    if (s.usedSync !== undefined || L.id === 'tempo' || L.id === 'entry') r(!s.usedSync, 'Sin SYNC', s.usedSync ? 'usaste SYNC' : 'a oído', 'Aquí se trata de entrenar el oído: hazlo con el fader de tempo y el jog.');
-    if (s.fixSec != null) r(s.fixSec < 20, 'Cuadrar con el jog', s.fixSec.toFixed(0) + ' s', 'Empujones cortos: si el desfase crece, empujaste hacia el lado contrario.');
-    if (s.fix && s.fix.length) r(Math.max.apply(null, s.fix) < 15, 'Correcciones', s.fix.map(function (x) { return Math.max(0, x).toFixed(0) + ' s'; }).join(' · '), 'Escucha el "galope": cuanto más rápido es, más separados están.');
-    if (s.entry != null) r(Math.abs(s.entry) <= 1, 'Entrada en el 1 de la frase', beatsTxt(s.entry), 'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.');
+    if (s.taps && s.taps.length) s.taps.forEach(function (t, k) {
+      r(Math.abs(t) <= 0.5, 'Frase ' + (k + 1) + (k === s.taps.length - 1 && k === 2 ? ' (sin contador)' : ''), beatsTxt(t),
+        'Cuenta 1-2-3-4 en cada compás y fíjate en los cambios: casi siempre algo entra o sale en el 1.', 'a menos de ½ pulso del 1');
+    });
+    if (s.usedSync !== undefined || L.id === 'tempo' || L.id === 'entry') r(!s.usedSync, 'Sin SYNC', s.usedSync ? 'usaste SYNC' : 'a oído', 'Aquí se trata de entrenar el oído: hazlo con el fader de tempo y el jog.', 'sin pulsar SYNC');
+    if (s.fixSec != null) r(s.fixSec < 20, 'Cuadrar con el jog', s.fixSec.toFixed(0) + ' s', 'Empujones cortos: si el desfase crece, empujaste hacia el lado contrario.', 'menos de 20 s');
+    if (s.fix && s.fix.length) r(Math.max.apply(null, s.fix) < 15, 'Correcciones', s.fix.map(function (x) { return Math.max(0, x).toFixed(0) + ' s'; }).join(' · '), 'Escucha el "galope": cuanto más rápido es, más separados están.', 'cada corrección en menos de 15 s');
+    if (s.entry != null) r(Math.abs(s.entry) <= 1, 'Entrada en el 1 de la frase', beatsTxt(s.entry), 'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.', 'a menos de 1 pulso del 1');
     if (s.drift.length) {
       var avg = s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, mx = Math.max.apply(null, s.drift);
       r(avg < 15, 'Cuadre de bombos', 'media ' + avg.toFixed(0) + ' ms · máx ' + mx.toFixed(0) + ' ms',
-        'Si suena a "galope", los bombos se separan: SYNC, o corrige empujando o frenando con el anillo del jog.');
+        'Si suena a "galope", los bombos se separan: SYNC, o corrige empujando o frenando con el anillo del jog.', 'media por debajo de 15 ms');
     }
-    if (s.mixing && L.id !== 'echo') r(s.clash < 1, 'Dos graves a la vez', s.clash.toFixed(1) + ' s', 'Con los dos LOW arriba los bajos chocan y emborronan: cruza en un solo movimiento.');
-    if (s.swap != null) r(Math.abs(s.swap) <= (L.id === 'swap' ? 1 : 2), 'Cruce de graves en el 1', beatsTxt(s.swap), 'El cambio suena natural justo al empezar una frase.');
-    if (s.riseBars != null) r(s.riseBars >= 4, 'Subida del fader', s.riseBars.toFixed(1) + ' compases', 'En una mezcla larga sube despacio: 4–16 compases.');
-    if (s.echoBar != null) r(s.echoBar === 15, 'Eco en el último compás', 'compás ' + (s.echoBar + 1) + '/16', 'Enciéndelo en el compás 16 para que la cola llene el hueco hasta el 1.');
-    if (s.loopBar != null) r(Math.min(s.loopBar, 4 - s.loopBar) < 0.25, 'Bucle en el 1 del compás', Math.min(s.loopBar, 4 - s.loopBar) < 0.25 ? 'sí' : 'desplazado ' + s.loopBar.toFixed(1) + ' pulsos', 'Lanza el bucle en el primer pulso del compás para que no se note el corte.');
-    if (s.sweepBars != null) r(s.sweepBars >= 4, 'Barrido del filtro', s.sweepBars.toFixed(1) + ' compases', 'Un barrido lento (8 compases o más) suena intencionado; rápido parece un error.');
+    if (s.mixing && L.id !== 'echo') r(s.clash < 1, 'Dos graves a la vez', s.clash.toFixed(1) + ' s', 'Con los dos LOW arriba los bajos chocan y emborronan: cruza en un solo movimiento.', 'menos de 1 s');
+    if (s.swap != null) r(Math.abs(s.swap) <= (L.id === 'swap' ? 1 : 2), 'Cruce de graves en el 1', beatsTxt(s.swap), 'El cambio suena natural justo al empezar una frase.', L.id === 'swap' ? 'a menos de 1 pulso del 1' : 'a menos de 2 pulsos del 1');
+    if (s.riseBars != null) r(s.riseBars >= 4, 'Subida del fader', s.riseBars.toFixed(1) + ' compases', 'En una mezcla larga sube despacio: 4–16 compases.', '4 compases o más');
+    if (s.echoBar != null) r(s.echoBar === 15, 'Eco en el último compás', 'compás ' + (s.echoBar + 1) + '/16', 'Enciéndelo en el compás 16 para que la cola llene el hueco hasta el 1.', 'en el compás 16 de 16');
+    if (s.loopBar != null) r(Math.min(s.loopBar, 4 - s.loopBar) < 0.25, 'Bucle en el 1 del compás', Math.min(s.loopBar, 4 - s.loopBar) < 0.25 ? 'sí' : 'desplazado ' + s.loopBar.toFixed(1) + ' pulsos', 'Lanza el bucle en el primer pulso del compás para que no se note el corte.', 'en el 1 del compás');
+    if (s.sweepBars != null) r(s.sweepBars >= 4, 'Barrido del filtro', s.sweepBars.toFixed(1) + ' compases', 'Un barrido lento (8 compases o más) suena intencionado; rápido parece un error.', '4 compases o más');
     if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '');
     if (!rows.length) r(true, 'Lección completada', 'todos los pasos', '');
     var good = rows.filter(function (x) { return x[0]; }).length;
+    var progB = loadProg(), starsB = stars(progB[L.id]), totB = totalStars(progB);
     saveProg(L.id, good, rows.length);
+    var progA = loadProg(), starsA = stars({ good: good, total: rows.length }), totA = totalStars(progA);
     if (root.Games) {
       if (s.drift.length > 20) root.Games.log('drift', s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, true);
       if (s.entry != null) root.Games.log('entry', Math.abs(s.entry), true);
     }
-    stop();
-    showResults(L, rows);
+    // cierre suave: la caja de la lección celebra un momento y luego se abre el resumen
+    highlight([]);
+    D.cTitle.textContent = 'ESCUELA · ' + L.title;
+    D.cText.textContent = '¡Lección completada! ' + '★★★'.slice(0, starsA) + '☆☆☆'.slice(0, 3 - starsA);
+    D.cLive.textContent = ''; D.cTap.hidden = true;
+    D.coach.classList.add('done');
+    cur.finished = true;
     renderLessons();
+    setTimeout(function () {
+      stop();
+      D.coach.classList.remove('done');
+      lessonSummary(L, rows, starsB, starsA, totB, totA);
+    }, 1600);
   }
 
   // ---------- ventana de la Escuela ----------
@@ -437,6 +558,7 @@
     var les = el('div', 'sc-card');
     les.appendChild(el('h3', '', 'Lecciones'));
     D.rank = les.appendChild(el('div', 'sc-rank'));
+    les.appendChild(el('p', 'sc-starrule', '★★★ todo en verde · ★★ al menos el 60 % · ★ completada. Al terminar cada lección verás qué te falta.'));
     les.appendChild(el('p', '', 'Por niveles, de lo básico a lo creativo. Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Tu mejor resultado se guarda.'));
     D.lessonList = les.appendChild(el('div', 'sc-list'));
     renderLessons();
@@ -447,6 +569,7 @@
     document.body.appendChild(m);
     if (root.Games) root.Games.init(A, leftCol);
     if (root.MixGames) root.MixGames.init(A, leftCol, smid);
+    buildSummary();
 
     // caja del entrenador, sobre la pantalla central
     var c = D.coach = el('div', 'coach'); c.hidden = true;
@@ -574,12 +697,18 @@
     active: function () { return !!cur; },
     stopLesson: function () { stop(); },
     // muestra un resultado de texto (lo usan los juegos de mezcla) en la zona de resultados
-    showText: function (title, lines) {
-      var b = D.results;
-      b.textContent = ''; b.hidden = false;
-      b.appendChild(el('h3', '', title));
-      lines.forEach(function (l) { b.appendChild(el('div', /récord/.test(l) ? 'sc-res good' : 'sc-res', l)); });
-      b.scrollIntoView({ block: 'nearest' });
+    showText: function (title, lines, o) {
+      o = o || {};
+      var res = el('div', 'sum-res');
+      lines.forEach(function (l) { res.appendChild(el('div', /récord/.test(l) ? 'sc-res good' : 'sc-res', l)); });
+      var secs = [section(o.resTitle || 'Resultado', res)];
+      if (o.did) { var ul = el('ul', 'sum-list'); o.did.forEach(function (d) { ul.appendChild(el('li', '', d)); }); secs.unshift(section('Lo que has practicado', ul)); }
+      if (o.why) secs.push(section('Para qué te sirve', el('p', '', o.why)));
+      var btns = [];
+      if (o.again) btns.push(['Otra vez', o.again, true]);
+      btns.push(['Escuela', function () { root.School.open(); }, !o.again]);
+      btns.push(['Seguir tocando', function () { }]);
+      openSummary(title, null, '', secs, btns);
       if (root.Games) root.Games.refresh();
     },
     _lessons: LESSONS, _levels: LEVELS,

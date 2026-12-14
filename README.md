@@ -87,7 +87,8 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
     - **Nivel 2 · Cuadrar a oído**: *Iguala el tempo a oído* (sin SYNC: fader de tempo y jog) · *Corrige con el jog* (la app descuadra las pistas y tú las devuelves; ves el desfase en ms en directo) · *Entra en el 1 sin SYNC* (todo junto, 8 compases cuadrado).
     - **Nivel 3 · Transiciones**: *Mezcla larga* · *Cruce de graves* · *Salida con eco*.
     - **Nivel 4 · Recursos creativos**: *Alarga con un bucle* (bucle de 8 pulsos en el outro para darte tiempo) · *Salida con filtro* (barrido de CFX paso-alto).
-    - Tu mejor resultado de cada lección se guarda en la tablet y vale **1 a 3 estrellas** (3 = todo en verde). Las estrellas suben tu **rango**: Aprendiz → Warm-up → Residente → Peak time → Headliner.
+    - Al terminar, la lección lo celebra un momento y abre un **resumen**: lo que has practicado, tu resultado (con el objetivo de cada medida), qué te falta para más estrellas y para qué te sirve en una sesión real. Desde ahí: siguiente lección, repetir, volver a las lecciones o seguir tocando.
+    - Tu mejor resultado de cada lección se guarda en la tablet y vale **1 a 3 estrellas**: ★★★ todo en verde, ★★ al menos el 60 % en verde, ★ completada. Las estrellas suben tu **rango**: Aprendiz → Warm-up → Residente → Peak time → Headliner.
   - **Juegos de oído** (partidas de 1–2 minutos; la dificultad se ajusta a cómo lo hagas y las rachas de aciertos suman más):
     - *¿Quién va delante?*: dos bombos desfasados (el agudo es el deck 2); ¿va delante o detrás? El desfase baja hasta pocos milisegundos.
     - *¿Más rápido o más lento?*: el deck 2 va a otro tempo; ¿más rápido o más lento? La diferencia baja hasta décimas de BPM.

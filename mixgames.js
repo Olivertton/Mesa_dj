@@ -272,12 +272,18 @@
     var kind = G && G.kind;
     G = null;
     if (quit || !lines) return;
-    var sc = document.querySelector('.libmgr.school');
-    if (sc && root.School) {
-      root.School.open();
-      root.School.showText(kind === 'crowd' ? 'Resultado · ¡El público pide!' : 'Resultado · Modo set', lines);
-    }
+    if (!root.School) return;
+    var crowd = kind === 'crowd';
+    root.School.showText(crowd ? '¡El público pide! · fin' : 'Modo set · fin', lines, {
+      did: crowd ? ['Reaccionar a tiempo con EQ, filtro, eco, bucles, fader y hot cues', 'Hacer cada movimiento EN el 1, contando el compás anterior']
+                 : ['Encadenar transiciones seguidas, como en una sesión', 'Cargar y preparar la siguiente pista mientras suena la otra', 'Evitar silencios, galope, choques de graves y saturación'],
+      why: crowd ? 'En una sesión casi todo pasa en el 1 de un compás o de una frase: un corte, un eco o un filtro a destiempo se nota mucho. Este juego entrena la anticipación y que tus manos encuentren cada control sin pensar, igual que en la FLX4.'
+                 : 'Así es pinchar de verdad: mientras un tema suena ya estás preparando el siguiente. Lo que vacía la pista aquí (silencios, bombos descuadrados, bajos que chocan) es justo lo que nota el público en una sala.',
+      again: function () { startByKind(kind); }
+    });
   }
+
+  function startByKind(k) { if (k === 'crowd') startCrowd(); else startSet(); }
 
   function tick() {
     if (!G || !A.audio.ctx) return;

@@ -415,3 +415,32 @@ body.helpmode .help-sel { outline: 2px solid var(--accent) !important; }
 .hud-bar.energy.hi i { background: #35d07f; } .hud-bar.energy.mid i { background: #ffb020; } .hud-bar.energy.lo i { background: #ff4b4b; }
 .hud-feed { font-size: clamp(9px, 1.7vh, 13px); font-weight: 700; min-height: 1.2em; }
 .hud-feed.good { color: #35d07f; } .hud-feed.bad { color: #ff7b7b; }
+
+/* resumen al terminar una lección o un juego */
+.summary { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: #000a; opacity: 0; }
+.summary[hidden] { display: none; }
+.summary.show { animation: sumfade .3s ease-out forwards; }
+.summary.show .sum-card { animation: sumpop .35s cubic-bezier(.2, .9, .3, 1.2) forwards; }
+@keyframes sumfade { to { opacity: 1; } }
+@keyframes sumpop { from { transform: translateY(18px) scale(.96); } to { transform: none; } }
+.sum-card {
+  width: min(720px, 92vw); max-height: 90vh; display: flex; flex-direction: column; gap: 8px;
+  background: var(--plate); border: 1px solid var(--accent); border-radius: 14px; padding: 16px 20px; box-shadow: 0 10px 40px #000c;
+  font-size: clamp(11px, 2vh, 15px);
+}
+.sum-card h2 { margin: 0; font-size: 1.5em; color: #fff; }
+.sum-stars { font-size: clamp(26px, 6vh, 44px); letter-spacing: 6px; line-height: 1; }
+.sum-stars span { color: #3a3f4c; display: inline-block; }
+.sum-stars span.on { color: var(--accent); opacity: 0; animation: starin .4s ease-out forwards; }
+@keyframes starin { from { opacity: 0; transform: scale(2.2) rotate(-25deg); } to { opacity: 1; transform: none; } }
+.sum-rank { color: var(--accent); font-weight: 700; }
+.sum-body { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.sum-sec h4 { margin: 0 0 4px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; font-size: .8em; }
+.sum-sec p { margin: 0; line-height: 1.35; }
+.sum-list { margin: 0; padding-left: 1.2em; line-height: 1.4; }
+.sum-res { display: flex; flex-direction: column; gap: 3px; }
+.sum-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--line); }
+.coach.done { border-color: #35d07f; background: #0d1a12f5; transition: background .3s, border-color .3s; }
+.coach.done .coach-text { color: #b8f5cf; font-size: clamp(13px, 2.8vh, 22px); font-weight: 800; text-align: center; display: flex; align-items: center; justify-content: center; }
+.sum-need { margin-top: 4px !important; font-weight: 700; color: #ffcf8a; } .sum-need.good { color: #35d07f; }
+.sc-starrule { color: var(--accent) !important; font-weight: 600; }
