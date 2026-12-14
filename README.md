@@ -1,4 +1,4 @@
-# Mesa DJ · etapa 8
+# Mesa DJ · etapa 9
 
 Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 decks de iniciación. Pensado para practicar con tus propios mp3 antes de comprar el físico. Proyecto personal, sin afiliación con ninguna marca.
 
@@ -73,6 +73,10 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - **◄ ►**: el tiempo del efecto en pulsos (1/8 a 8). **SHIFT + ◄** = AUTO (usa el BPM de la pista); **SHIFT + ►** = TAP (marca el tempo con toques).
   - **LEVEL/DEPTH**: cantidad de efecto. **ON/OFF**: lo enciende y lo apaga (el eco y la reverb dejan sonar la cola). **SHIFT + ON/OFF** = RELEASE FX: lo apaga cortando también la cola.
   - La pantalla central muestra el efecto, el tiempo, el BPM y si está encendido.
+- **ESCUELA** (botón en la pantalla central):
+  - **Pistas de práctica de hard techno** (150–155 BPM): "Generar 2 pistas" crea dos pistas nuevas (cada vez distintas) de 128 compases en frases de 16: intro con bombo, entra el rumble, cuerpo, break sin bombo con subida y redoble, vuelta con stabs y outro con bombo para mezclar. El deck 2 sale 1–3 BPM distinto para practicar el cuadre. Se guardan en la biblioteca (género "Hard techno", etiqueta "escuela") con el BPM exacto, el "1" y hot cues: 1 intro · 2 rumble · 3 cuerpo · 4 break · 5 vuelta · 6 outro. "Cargarlas en los decks" las pone listas.
+  - **Lecciones guiadas**: *Mezcla larga*, *Cruce de graves* y *Salida con eco*. La pantalla central te dice qué hacer, el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho (los pasos ya hechos se saltan solos). Funcionan con tus pistas o con las generadas. "Saltar paso" y "Salir" arriba.
+  - **Resultado** al terminar: si entraste en el 1 de la frase, el cuadre de los bombos en ms, el tiempo con los dos graves a la vez, si cruzaste los graves en el 1, cuántos compases duró la subida y la mezcla, y si encendiste el eco en el último compás. Con un consejo en lo que salió en rojo.
 - **PAD XY** (botón en la pantalla central; **extra, la FLX4 no lo tiene**: es del estilo de algunos programas como djay): mientras tienes el dedo en el pad suena el Beat FX elegido con ▼▲; hacia la derecha más pulsos de tiempo, hacia arriba más cantidad. Al soltar, todo vuelve a como estaba en los controles de Beat FX.
 - **App instalable**: desde GitHub Pages, en Chrome (Android) usa "Instalar aplicación" o "Añadir a pantalla de inicio". Se abre a pantalla completa y en horizontal, y funciona sin conexión una vez abierta una vez. Al publicar una versión nueva, se descarga sola en segundo plano y se ve al abrirla la siguiente vez. Mientras la usas, la pantalla no se apaga.
 - El anillo del jog muestra el progreso de la pista y el plato gira a 33⅓ rpm.
@@ -88,7 +92,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 6. **Hecho:** Beat FX, PAD FX (con roll y *slip*) y app instalable que funciona sin conexión.
 7. **Hecho:** biblioteca local (importar, etiquetas, filtros, BPM, el "1" y hot cues guardados), BROWSE + LOAD y onda por colores.
 8. **Hecho:** scratch real en el plato (también hacia atrás), pitch bend en el anillo, contador de frases, copia de seguridad de los datos, modo caché y pad XY (extra).
-9. Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas de transiciones.
+9. **Hecho:** Escuela: pistas de práctica de hard techno generadas por la app y lecciones guiadas con puntuación.
 
 ## Estructura (cada archivo toca una sola cosa)
 | Archivo | Qué hace |
@@ -100,6 +104,8 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 | `id3.js` | Lee título, artista y género de los mp3 |
 | `library.js` | Biblioteca guardada en el dispositivo (IndexedDB) |
 | `libui.js` | Gestor de la biblioteca y lista de BROWSE |
+| `gen.js` | Generador de pistas de práctica de hard techno |
+| `school.js` | Escuela: lecciones guiadas y puntuación |
 | `fx.js` | Beat FX: echo, reverb, flanger, filter y trans |
 | `sw.js`, `manifest.json`, `icon-*.png` | App instalable y sin conexión |
 | `waveform.js` | Cálculo y dibujo de las ondas |
@@ -117,6 +123,7 @@ Los controles **atenuados** (MIC LEVEL, SMART CFX y SMART FADER) están dibujado
 - La instalación y el modo sin conexión necesitan abrirla desde GitHub Pages (https), no desde el archivo local.
 - Los hot cues y el "1" solo se guardan en pistas de la biblioteca; las cargadas sueltas con LOAD los pierden al cambiar de pista.
 - La biblioteca vive en este navegador y en este dispositivo: si borras los datos del sitio o desinstalas la app, se borra la música guardada. Exporta los datos de vez en cuando para no perder tu trabajo.
+- Las pistas generadas son sintetizadas por la app: contundentes y con frases claras para practicar, pero no suenan a un tema producido en estudio.
 - El scratch reproduce hacia atrás de verdad, pero la respuesta depende de la pantalla táctil y de la latencia de audio de la tablet: no es igual que un plato físico.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.

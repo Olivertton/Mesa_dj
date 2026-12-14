@@ -634,6 +634,11 @@
 
   refs.libBtn.btn.addEventListener('click', function () { LibUI.openManager(); });
 
+  // ---- etapa 9: Escuela -----------------------------------------------------
+  School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
+                loadFromLibrary: loadFromLibrary }, document.getElementById('screen'), refs.smid);
+  refs.schoolBtn.btn.addEventListener('click', function () { ensureAudio(); School.open(); });
+
   // ---- etapa 8: pad XY (extra, no existe en la FLX4) ----------------------
   // Mientras el dedo está en el pad, el Beat FX suena: horizontal = tiempo (pulsos), vertical = cantidad.
   // Al soltar, todo vuelve a como estaba en los controles de Beat FX.
@@ -771,6 +776,7 @@
     applyBeatFx();
     updateFxInfo();
     if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }
+    School.tick();
     if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;
       var c = audio.ctx;

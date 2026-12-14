@@ -1,0 +1,335 @@
+/* Escuela: pistas de práctica generadas y lecciones guiadas de transiciones.
+ * Cada lección es una lista de pasos; cada paso resalta el control que toca y comprueba en cada fotograma
+ * si ya está hecho (posición de faders, EQ, tempo, frase…). Al final se puntúa la mezcla. */
+(function (root) {
+  'use strict';
+  var A = null, D = {}, cur = null; // A: acceso a la app (decks, estados, refs…); cur: lección en curso
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // ---------- medidas ----------
+  function period(d) { return 60 / d.bpm; }
+  // Pulsos (con decimales) desde el "1" de la frase (o desde el primer pulso si no hay "1").
+  function beatsOf(d) {
+    if (!d.buffer || !d.bpm) return null;
+    var ref = d.downbeat != null ? d.downbeat : d.firstBeat;
+    return (d.position() - ref) / period(d);
+  }
+  // Distancia (en pulsos) al inicio de frase (16 compases = 64 pulsos) más cercano del deck d.
+  function offPhrase(d) {
+    var b = beatsOf(d);
+    if (b === null) return null;
+    var m = ((b % 64) + 64) % 64;
+    return m > 32 ? m - 64 : m;            // negativo = antes del 1, positivo = después
+  }
+  function inPhraseBar(d) { var b = beatsOf(d); return b === null ? null : Math.floor(((b % 64) + 64) % 64 / 4); } // 0..15
+  // Diferencia de fase entre los pulsos de los dos decks, en ms (el camino más corto).
+  function driftMs() {
+    var a = A.decks[0], b = A.decks[1];
+    var pa = a.beatPhase(), pb = b.beatPhase();
+    if (pa === null || pb === null) return null;
+    var d = pb - pa; d -= Math.round(d);
+    return Math.abs(d) * 60 / a.currentBpm() * 1000;
+  }
+  function audible(i) {
+    var m = A.mixState, g = i === 0 ? (m.xf <= 0 ? 1 : 1 - m.xf) : (m.xf >= 0 ? 1 : 1 + m.xf);
+    return A.decks[i].playing && m.chan[i] > 0.3 && g > 0.3;
+  }
+  function bpmMatch() {
+    var a = A.decks[0].currentBpm(), b = A.decks[1].currentBpm();
+    return a && b && Math.abs(a - b) < 0.15;
+  }
+
+  // ---------- pasos comunes ----------
+  function R() { return A.refs; }
+  var P = {
+    load: { t: 'Carga una pista en cada deck. Para practicar: ESCUELA → "Generar 2 pistas" → "Cargarlas en los decks".',
+      ok: function () { return A.decks[0].buffer && A.decks[1].buffer && A.decks[0].bpm && A.decks[1].bpm; },
+      hl: function () { return [R().schoolBtn.btn, R().libBtn.btn]; } },
+    one: { t: 'Marca el "1" de la frase en los dos decks (botón rojo 1 de cada pantalla). Las pistas generadas ya lo traen.',
+      ok: function () { return A.decks[0].downbeat != null && A.decks[1].downbeat != null; },
+      hl: function () { return [].slice.call(document.querySelectorAll('.dscreen .one')); } },
+    out: { t: 'Pon la SALIDA en SPLIT (deck que preparas por la oreja izquierda, la sala por la derecha) o en AURIC.',
+      ok: function () { return A.mixState.hp.mode >= 1; }, hl: function () { return [R().outBtn.btn]; } },
+    play1: { t: 'Deck 1: fader 1 arriba, crossfader al centro y PLAY.',
+      ok: function () { var m = A.mixState; return A.decks[0].playing && m.chan[0] > 0.85 && Math.abs(m.xf) < 0.25; },
+      hl: function () { return [R().chanFaders[0], R().decks[0].play.btn, R().xfader]; } },
+    prep2low: { t: 'Deck 2: fader 2 abajo, LOW del deck 2 al mínimo y CUE del canal 2 encendido (lo oirás por los auriculares).',
+      ok: function () { var m = A.mixState; return m.chan[1] < 0.1 && m.eq[1].low < 0.12 && m.hp.cue[1]; },
+      hl: function () { return [R().chanFaders[1], R().eqKnobs[1].low, R().cueBtns[1].btn]; } },
+    prep2full: { t: 'Deck 2: fader 2 arriba y EQ del deck 2 al centro: entrará de golpe en el 1. Enciende el CUE del canal 2 para preescucharlo.',
+      ok: function () { var m = A.mixState; return m.chan[1] > 0.85 && m.eq[1].low > 0.4 && m.hp.cue[1] && !A.decks[1].playing; },
+      hl: function () { return [R().chanFaders[1], R().eqKnobs[1].low, R().cueBtns[1].btn]; } },
+    tempo: { t: 'Iguala el tempo del deck 2 con el del deck 1: pulsa SYNC del deck 2 (o mueve su fader de tempo hasta que el BPM coincida).',
+      ok: bpmMatch, hl: function () { return [R().decks[1].sync.btn, R().decks[1].tempo.el]; } },
+    cue2: { t: 'Deja el deck 2 parado en su 1: pulsa CUE del deck 2 (en las pistas de la biblioteca el cue ya está en el 1).',
+      ok: function () { var d = A.decks[1]; return !d.playing && d.downbeat != null && Math.abs(d.pos - d.downbeat) < 0.06; },
+      hl: function () { return [R().decks[1].cue.btn]; } }
+  };
+  var START2 = { t: 'Mira el contador naranja del deck 1. Cuando llegue al final de la frase (16/16 · ●●●●), pulsa PLAY del deck 2 justo en el 1.',
+    ok: function () { return A.decks[1].playing; },
+    hl: function () { return [R().decks[1].play.btn]; },
+    done: function (s) { s.entry = offPhrase(A.decks[0]); s.t2 = performance.now(); s.mixing = true; } };
+
+  // ---------- lecciones ----------
+  var LESSONS = [
+    { id: 'blend', title: 'Mezcla larga', desc: 'La transición básica del techno: entras con los graves quitados, subes el fader durante unos compases y cruzas los graves en un 1 de frase.',
+      steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
+        { t: 'Sube el fader del deck 2 poco a poco, en unos 8 compases. Escucha que los bombos vayan juntos (si se separan, corrige con el anillo del jog).',
+          ok: function () { return A.mixState.chan[1] > 0.85; }, hl: function () { return [R().chanFaders[1]]; },
+          done: function (s) { s.riseBars = (performance.now() - s.t2) / 1000 / (240 / A.decks[0].currentBpm()); } },
+        { t: 'En el próximo 1 de frase, cruza los graves: LOW del deck 1 al mínimo y LOW del deck 2 al centro.',
+          ok: function () { var e = A.mixState.eq; return e[0].low < 0.12 && e[1].low > 0.4; },
+          hl: function () { return [R().eqKnobs[0].low, R().eqKnobs[1].low]; },
+          done: function (s) { s.swap = offPhrase(A.decks[0]); } },
+        { t: 'Para terminar, baja el fader del deck 1 (o lleva el crossfader al deck 2) hasta que solo suene el deck 2.',
+          ok: function () { var m = A.mixState; return m.chan[0] < 0.08 || m.xf > 0.95 || !A.decks[0].playing; },
+          hl: function () { return [R().chanFaders[0]]; },
+          done: function (s) { s.mixBars = (performance.now() - s.t2) / 1000 / (240 / A.decks[1].currentBpm()); } }
+      ] },
+    { id: 'swap', title: 'Cruce de graves', desc: 'El incoming entra entero salvo el bajo; en el 1 de la siguiente frase cambias los graves de golpe, en un solo pulso.',
+      steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
+        { t: 'Sube del todo el fader del deck 2 (con su LOW abajo los bombos no chocan).',
+          ok: function () { return A.mixState.chan[1] > 0.85; }, hl: function () { return [R().chanFaders[1]]; } },
+        { t: 'Espera al siguiente 1 de frase y cruza los graves de golpe: LOW del deck 1 abajo y LOW del deck 2 al centro, a la vez.',
+          ok: function () { var e = A.mixState.eq; return e[0].low < 0.12 && e[1].low > 0.4; },
+          hl: function () { return [R().eqKnobs[0].low, R().eqKnobs[1].low]; },
+          done: function (s) { s.swap = offPhrase(A.decks[0]); } },
+        { t: 'Saca el deck 1: baja su fader en el siguiente compás o frase.',
+          ok: function () { var m = A.mixState; return m.chan[0] < 0.08 || m.xf > 0.95 || !A.decks[0].playing; },
+          hl: function () { return [R().chanFaders[0]]; },
+          done: function (s) { s.mixBars = (performance.now() - s.t2) / 1000 / (240 / A.decks[1].currentBpm()); } }
+      ] },
+    { id: 'echo', title: 'Salida con eco', desc: 'El deck 1 se va con un eco y el deck 2 entra de golpe en el 1: una transición rápida y con impacto.',
+      steps: [P.load, P.one, P.out, P.play1, P.tempo, P.prep2full, P.cue2,
+        { t: 'Prepara el eco: en BEAT FX elige ECHO (▼▲), el canal 1 y un tiempo de 1/2 o 1 pulso (◄ ►). Aún sin encenderlo.',
+          ok: function () { var f = A.fxState; return f.type === 0 && f.ch === 0 && f.beat >= 2 && f.beat <= 4 && !f.on; },
+          hl: function () { return [R().fxUp.btn, R().fxDown.btn, R().fxCh[0], R().fxBeatL.btn, R().fxBeatR.btn]; } },
+        { t: 'En el último compás de la frase del deck 1 (16/16), enciende el eco (ON/OFF).',
+          ok: function () { return A.fxState.on; }, hl: function () { return [R().fxOn.btn]; },
+          done: function (s) { s.echoBar = inPhraseBar(A.decks[0]); } },
+        { t: 'En el 1: baja de golpe el fader del deck 1 y pulsa PLAY del deck 2, a la vez.',
+          ok: function () { return A.decks[1].playing && A.mixState.chan[0] < 0.1; },
+          hl: function () { return [R().chanFaders[0], R().decks[1].play.btn]; },
+          done: function (s) { s.entry = s.entry != null ? s.entry : offPhrase(A.decks[0]); s.t2 = s.t2 || performance.now(); } },
+        { t: 'Deja que se apague la cola del eco y apágalo (ON/OFF).',
+          ok: function () { return !A.fxState.on; }, hl: function () { return [R().fxOn.btn]; } }
+      ],
+      // en esta lección, el momento de entrada se mide al pulsar PLAY (aunque el fader se baje un instante después)
+      watch: function (s) { if (s.entry == null && A.decks[1].playing) { s.entry = offPhrase(A.decks[0]); s.t2 = performance.now(); s.mixing = true; } } }
+  ];
+
+  // ---------- desarrollo de la lección ----------
+  function start(lesson) {
+    cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0 };
+    D.mgr.hidden = true;
+    D.coach.hidden = false;
+    show();
+  }
+  function stop() { cur = null; D.coach.hidden = true; highlight([]); }
+
+  var hlEls = [];
+  function highlight(list) {
+    hlEls.forEach(function (e) { e.classList.remove('coach-hl'); });
+    hlEls = (list || []).filter(Boolean);
+    hlEls.forEach(function (e) { e.classList.add('coach-hl'); });
+  }
+
+  function show() {
+    var st = cur.L.steps[cur.i];
+    D.cTitle.textContent = 'ESCUELA · ' + cur.L.title + ' · paso ' + (cur.i + 1) + '/' + cur.L.steps.length;
+    D.cText.textContent = st.t;
+    highlight(st.hl ? st.hl() : []);
+  }
+
+  function tick() {
+    if (!cur) return;
+    var now = performance.now(), dt = Math.min(0.2, (now - cur.last) / 1000), s = cur.s;
+    cur.last = now;
+    if (cur.L.watch) cur.L.watch(s);
+    // medidas mientras suenan los dos decks
+    if (s.mixing && audible(0) && audible(1)) {
+      s.overlap += dt;
+      var dm = driftMs(); if (dm !== null) s.drift.push(dm);
+      var e = A.mixState.eq;
+      if (e[0].low > 0.4 && e[1].low > 0.4) s.clash += dt;
+    }
+    if (now < cur.doneT) return;               // pequeña pausa con el ✓ antes del siguiente paso
+    var st = cur.L.steps[cur.i];
+    if (st.ok()) {
+      if (st.done) st.done(s);
+      cur.i++;
+      if (cur.i >= cur.L.steps.length) { finish(); return; }
+      D.cText.textContent = '✓ ' + D.cText.textContent;
+      cur.doneT = now + 600;
+      setTimeout(function () { if (cur) show(); }, 600);
+    }
+  }
+
+  function finish() {
+    var s = cur.s, L = cur.L, rows = [];
+    function r(okv, label, val, tip) { rows.push([okv, label, val, tip]); }
+    if (s.entry != null) {
+      var e = Math.abs(s.entry);
+      r(e <= 1, 'Entrada en el 1 de la frase', e < 0.25 ? 'en el 1' : (e.toFixed(1) + ' pulsos ' + (s.entry < 0 ? 'antes' : 'tarde')),
+        'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.');
+    }
+    if (s.drift.length) {
+      var avg = s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, mx = Math.max.apply(null, s.drift);
+      r(avg < 15, 'Cuadre de bombos', 'media ' + avg.toFixed(0) + ' ms · máx ' + mx.toFixed(0) + ' ms',
+        'Si suena a "galope", los bombos se separan: SYNC, o corrige empujando o frenando con el anillo del jog.');
+    }
+    if (L.id !== 'echo') r(s.clash < 1, 'Dos graves a la vez', s.clash.toFixed(1) + ' s', 'Con los dos LOW arriba los bajos chocan y emborronan: cruza en un solo movimiento.');
+    if (s.swap != null) {
+      var w = Math.abs(s.swap);
+      r(w <= (L.id === 'swap' ? 1 : 2), 'Cruce de graves en el 1', w < 0.5 ? 'en el 1' : (w.toFixed(1) + ' pulsos ' + (s.swap < 0 ? 'antes' : 'tarde')), 'El cambio suena natural justo al empezar una frase.');
+    }
+    if (s.riseBars != null) r(s.riseBars >= 4, 'Subida del fader', s.riseBars.toFixed(1) + ' compases', 'En una mezcla larga sube despacio: 4–16 compases.');
+    if (s.echoBar != null) r(s.echoBar === 15, 'Eco en el último compás', 'compás ' + (s.echoBar + 1) + '/16', 'Enciéndelo en el compás 16 para que la cola llene el hueco hasta el 1.');
+    if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '');
+    stop();
+    showResults(L, rows);
+  }
+
+  // ---------- ventana de la Escuela ----------
+  function build(screenRoot, smid) {
+    var m = D.mgr = el('div', 'libmgr school');
+    m.hidden = true;
+    var head = el('div', 'lm-head');
+    head.appendChild(el('b', '', 'Escuela'));
+    D.gprog = head.appendChild(el('span', 'lm-prog'));
+    var close = head.appendChild(el('button', 'lm-btn', 'Cerrar'));
+    close.addEventListener('click', function () { m.hidden = true; });
+    m.appendChild(head);
+    var body = el('div', 'sc-body');
+
+    var gen = el('div', 'sc-card');
+    gen.appendChild(el('h3', '', 'Pistas de práctica (hard techno)'));
+    gen.appendChild(el('p', '', 'La app genera dos pistas nuevas de 128 compases, en frases de 16: intro con bombo, entra el rumble, cuerpo, break sin bombo con subida, vuelta y outro con bombo para mezclar. Se guardan en la biblioteca con el BPM, el "1" y hot cues ya puestos (1 intro · 2 rumble · 3 cuerpo · 4 break · 5 vuelta · 6 outro). Cada vez salen distintas.'));
+    var row = el('div', 'lm-line');
+    row.appendChild(el('span', '', 'BPM del deck 1:'));
+    D.bpmSel = row.appendChild(el('select', 'lm-in'));
+    [150, 151, 152, 153, 154, 155].forEach(function (b) { var o = el('option', '', String(b)); o.value = b; D.bpmSel.appendChild(o); });
+    D.bpmSel.value = '152';
+    row.appendChild(el('small', '', 'el deck 2 sale 1–3 BPM distinto, para practicar el cuadre'));
+    gen.appendChild(row);
+    var row2 = el('div', 'lm-line');
+    var gbtn = row2.appendChild(el('button', 'lm-btn acc', 'Generar 2 pistas'));
+    D.loadBoth = row2.appendChild(el('button', 'lm-btn', 'Cargarlas en los decks'));
+    D.loadBoth.disabled = true;
+    gen.appendChild(row2);
+    body.appendChild(gen);
+    gbtn.addEventListener('click', function () { generatePair(gbtn); });
+    D.loadBoth.addEventListener('click', function () {
+      if (!D.lastIds) return;
+      A.loadFromLibrary(0, D.lastIds[0]); A.loadFromLibrary(1, D.lastIds[1]);
+      m.hidden = true;
+    });
+
+    var les = el('div', 'sc-card');
+    les.appendChild(el('h3', '', 'Lecciones'));
+    les.appendChild(el('p', '', 'Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Al final verás tu resultado.'));
+    LESSONS.forEach(function (L) {
+      var it = el('div', 'sc-lesson');
+      var tx = el('div', '');
+      tx.appendChild(el('b', '', L.title));
+      tx.appendChild(el('p', '', L.desc));
+      it.appendChild(tx);
+      var go = it.appendChild(el('button', 'lm-btn acc', 'Empezar'));
+      go.addEventListener('click', function () { start(L); });
+      les.appendChild(it);
+    });
+    D.results = el('div', 'sc-results'); D.results.hidden = true;
+    les.appendChild(D.results);
+    body.appendChild(les);
+    m.appendChild(body);
+    document.body.appendChild(m);
+
+    // caja del entrenador, sobre la pantalla central
+    var c = D.coach = el('div', 'coach'); c.hidden = true;
+    var ch = el('div', 'coach-head');
+    D.cTitle = ch.appendChild(el('span', ''));
+    var skip = ch.appendChild(el('button', '', 'Saltar paso'));
+    var quit = ch.appendChild(el('button', '', 'Salir'));
+    c.appendChild(ch);
+    D.cText = c.appendChild(el('div', 'coach-text'));
+    smid.appendChild(c);
+    skip.addEventListener('click', function () {
+      if (!cur) return;
+      cur.i++;
+      if (cur.i >= cur.L.steps.length) finish(); else show();
+    });
+    quit.addEventListener('click', stop);
+  }
+
+  function showResults(L, rows) {
+    var b = D.results;
+    b.textContent = '';
+    b.hidden = false;
+    b.appendChild(el('h3', '', 'Resultado · ' + L.title));
+    rows.forEach(function (r) {
+      var line = el('div', 'sc-res ' + (r[0] ? 'good' : 'bad'));
+      line.appendChild(el('span', 'sc-mark', r[0] ? '✓' : '✗'));
+      line.appendChild(el('span', 'sc-lab', r[1]));
+      line.appendChild(el('span', 'sc-val', r[2]));
+      if (!r[0] && r[3]) line.appendChild(el('small', '', r[3]));
+      b.appendChild(line);
+    });
+    if (!rows.length) b.appendChild(el('p', '', 'Saltaste los pasos medidos: no hay datos que puntuar.'));
+    D.mgr.hidden = false;
+    b.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ---------- generar pistas ----------
+  function pick(arr, n) { return arr[Math.floor(Math.random() * n) % arr.length]; }
+  function generatePair(btn) {
+    var bpm1 = parseInt(D.bpmSel.value, 10), bpm2 = bpm1 + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 3));
+    bpm2 = Math.max(148, Math.min(157, bpm2));
+    var specs = [bpm1, bpm2], ids = [], k = 0;
+    btn.disabled = true; D.loadBoth.disabled = true;
+    function one() {
+      if (k >= 2) {
+        btn.disabled = false; D.gprog.textContent = '';
+        D.lastIds = ids; D.loadBoth.disabled = false;
+        A.flash('Escuela: 2 pistas nuevas en la biblioteca');
+        if (root.LibUI) root.LibUI.refresh();
+        return;
+      }
+      var bpm = specs[k], seed = Math.floor(Math.random() * 1e9) + 1;
+      var name = pick(root.Gen.NAMES, Math.floor(Math.random() * 1000)) + ' ' + bpm;
+      D.gprog.textContent = 'Generando ' + (k + 1) + '/2: ' + name + '…';
+      setTimeout(function () {               // deja que la pantalla se actualice antes del cálculo
+        var g = root.Gen.generate({ bpm: bpm, seed: seed, sr: 44100 });
+        var fake = { sampleRate: g.sampleRate, length: g.data.length, numberOfChannels: 1, getChannelData: function () { return g.data; } };
+        var wf = root.Waveform.computePeaks(fake);
+        var blob = new Blob([root.Gen.toWav(g.data, g.sampleRate)], { type: 'audio/wav' });
+        var hc = g.cues.concat([null, null]);
+        var meta = {
+          title: name, artist: 'Escuela Mesa DJ', genre: 'Hard techno', tags: ['escuela'], rating: 0,
+          bpm: g.bpm, firstBeat: 0, downbeat: 0, hotcues: hc, duration: g.data.length / g.sampleRate,
+          added: Date.now() + k, fileName: 'escuela-' + seed + '.wav', size: blob.size, hasAudio: true
+        };
+        root.Library.add(meta, blob, { peaks: wf.peaks, perSec: wf.perSec, bands: wf.bands }).then(function (id) {
+          ids.push(id); k++; one();
+        }).catch(function () { btn.disabled = false; D.gprog.textContent = 'No se pudo guardar en la biblioteca'; });
+      }, 30);
+    }
+    root.Library.persist();
+    one();
+  }
+
+  root.School = {
+    init: function (api, screenRoot, smid) { A = api; build(screenRoot, smid); },
+    open: function () { D.mgr.hidden = false; },
+    tick: tick,
+    active: function () { return !!cur; },
+    _lessons: LESSONS,
+    _start: function (id) { LESSONS.forEach(function (L) { if (L.id === id) start(L); }); },
+    _state: function () { return cur; }
+  };
+})(window);

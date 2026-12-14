@@ -64,6 +64,7 @@
       return Math.max(0, Math.min(this.buffer.duration, sp));
     }
     if (!this.playing) return this.pos;
+    if (this.ctx.currentTime < this.anchorT) return this.anchorPos;   // arranque retrasado (SYNC al inicio de la pista)
     var p = this.anchorPos + (this.ctx.currentTime - this.anchorT) * this.rate;
     // con un bucle activo la reproducción da vueltas entre la entrada y la salida
     if (this.loopActive && p >= this.loopEnd) p = this.loopStart + (p - this.loopStart) % (this.loopEnd - this.loopStart);
@@ -83,7 +84,7 @@
     try { s.disconnect(); } catch (e) { /* ya desconectado */ }
   };
 
-  Deck.prototype._startSource = function (pos) {
+  Deck.prototype._startSource = function (pos, delay) {
     var self = this;
     this._stopSource();
     if (!this.buffer || pos >= this.buffer.duration) {
@@ -105,9 +106,10 @@
       self.cuePreview = false;
       self.pos = self.buffer.duration;
     };
-    s.start(0, pos);
+    delay = delay > 0 ? delay : 0;
+    s.start(this.ctx.currentTime + delay, pos);
     this.src = s;
-    this.anchorT = this.ctx.currentTime;
+    this.anchorT = this.ctx.currentTime + delay;
     this.anchorPos = pos;
     this.playing = true;
   };
@@ -138,8 +140,9 @@
 
   Deck.prototype.play = function () {
     if (!this.buffer || this.playing) return;
-    var p = this.pos >= this.buffer.duration - 0.05 ? 0 : this.pos;
-    this._startSource(p);
+    var p = this.pos >= this.buffer.duration - 0.05 ? 0 : this.pos, dl = this._delay || 0;
+    this._delay = 0;
+    this._startSource(p, dl);
   };
 
   Deck.prototype.pause = function () {
@@ -278,7 +281,10 @@
     if (a === null || b === null) return false;
     var d = b - a;
     d -= Math.round(d);                    // el camino más corto, entre –½ y +½ pulso
-    this.seek(this.position() + d * (60 / this.bpm));
+    var target = this.position() + d * (60 / this.bpm);
+    // en pausa y sin sitio para retroceder (p. ej. en el 1 al principio de la pista): se arranca un poco más tarde
+    if (target < 0 && !this.playing) { this._delay = -target / this.rate; target = 0; }
+    this.seek(target);
     return true;
   };
 
