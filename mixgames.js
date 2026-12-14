@@ -46,10 +46,13 @@
     var q = top.appendChild(el('button', '', 'Salir'));
     q.addEventListener('click', function () { end(true); });
     D.hMain = h.appendChild(el('div', 'hud-main'));
+    D.hGo = h.appendChild(el('button', 'hud-go', 'EMPEZAR')); D.hGo.hidden = true;
+    D.hGo.addEventListener('click', function () { if (G && !G.ready) countdown(); });
     D.hCount = h.appendChild(el('div', 'hud-count'));
     D.hBar = h.appendChild(el('div', 'hud-bar')); D.hFill = D.hBar.appendChild(el('i', ''));
     D.hFeed = h.appendChild(el('div', 'hud-feed'));
     smid.appendChild(h);
+    D.smid = smid;
   }
   function setText(node, t) { if (node.textContent !== t) node.textContent = t; }
 
@@ -84,11 +87,12 @@
   }
 
   function startCrowd() {
-    if (!begin('crowd', '¡EL PÚBLICO PIDE!')) return;
-    G.score = 0; G.combo = 0; G.results = []; G.total = 10; G.order = null; G.lastId = null;
-    G.waitPlay = true;
-    D.hMain.textContent = 'Pon a sonar el deck 1 (PLAY, fader arriba). Las órdenes salen con una cuenta atrás: hazlas justo en el ¡YA!';
-    highlight([R().decks[0].play.btn, R().chanFaders[0]]);
+    begin('crowd', '¡EL PÚBLICO PIDE!', 'Con el deck 1 sonando irán saliendo órdenes (quita los graves, eco, filtro, bucle, corte, hot cue…) con una cuenta atrás en pulsos. Haz cada una justo en el ¡YA!: cuanto más exacto, más puntos. Pulsa EMPEZAR cuando estés listo.', function () {
+      G.score = 0; G.combo = 0; G.results = []; G.total = 10; G.order = null; G.lastId = null;
+      G.waitPlay = true;
+      D.hMain.textContent = 'Pon a sonar el deck 1 (PLAY, fader arriba). Las órdenes salen enseguida.';
+      highlight([R().decks[0].play.btn, R().chanFaders[0]]);
+    });
   }
 
   // Siguiente orden: si hay una encadenada pendiente, va esa; si no, una nueva al azar de las posibles ahora.
@@ -175,11 +179,12 @@
 
   // ---------- 2. Modo set ----------
   function startSet() {
-    if (!begin('set', 'MODO SET')) return;
-    G.energy = 70; G.trans = 0; G.goal = 4; G.time = 0; G.main = null; G.phase = 'wait'; G.log = [];
-    G.pts = 0; G.silence = 0; G.alone = 0; G.faultMsg = ''; G.clash = 0;
-    D.hMain.textContent = 'Pon a sonar un deck para abrir la pista. Objetivo: ' + G.goal + ' transiciones sin que se vacíe. Carga las siguientes con BROWSE + LOAD.';
-    highlight([R().decks[0].play.btn]);
+    begin('set', 'MODO SET', 'Una sesión de verdad: haz 4 transiciones seguidas sin que se vacíe la pista. La barra sube mientras suena bien y con cada transición limpia, y baja con silencios, galope, dos graves a la vez o saturación. Carga las siguientes pistas con BROWSE + LOAD. Pulsa EMPEZAR cuando estés listo.', function () {
+      G.energy = 70; G.trans = 0; G.goal = 4; G.time = 0; G.main = null; G.phase = 'wait'; G.log = [];
+      G.pts = 0; G.silence = 0; G.alone = 0; G.faultMsg = ''; G.clash = 0;
+      D.hMain.textContent = 'Pon a sonar un deck para abrir la pista.';
+      highlight([R().decks[0].play.btn]);
+    });
   }
 
   function crowdWord(e) { return e >= 80 ? '🔥 ¡PISTA A TOPE!' : e >= 55 ? 'Pista animada' : e >= 30 ? 'La gente se enfría…' : '⚠ ¡Se está vaciando!'; }
@@ -252,7 +257,26 @@
   }
 
   // ---------- comunes ----------
-  function begin(kind, title) {
+  function countdown() {
+    var g = G, n = 3;
+    D.hGo.hidden = true;
+    D.hCount.className = 'hud-count'; D.hCount.textContent = '3';
+    var iv = setInterval(function () {
+      if (G !== g) { clearInterval(iv); return; }
+      n--;
+      if (n > 0) { D.hCount.textContent = String(n); return; }
+      clearInterval(iv);
+      D.hCount.textContent = '¡YA!';
+      setTimeout(function () {
+        if (G !== g) return;
+        D.hCount.textContent = '';
+        G.ready = true; G.last = A.audio.ctx ? A.audio.ctx.currentTime : 0;
+        G.go();
+      }, 400);
+    }, 700);
+  }
+
+  function begin(kind, title, info, go) {
     if (!A.decks[0].buffer || !A.decks[1].buffer) {
       var msg = ['Carga antes una pista en cada deck: arriba, "Generar 2 pistas" y luego "Cargarlas en los decks" (o tus pistas con BROWSE + LOAD).'];
       if (root.School) root.School.showText('Juegos de mezcla', msg); else A.flash(msg[0]);
@@ -260,15 +284,20 @@
     }
     if (root.School && root.School.active()) root.School.stopLesson();
     var sc = document.querySelector('.libmgr.school'); if (sc) sc.hidden = true;
-    G = { kind: kind, last: A.audio.ctx ? A.audio.ctx.currentTime : 0, clock: 0 };
+    if (A.resetTable) A.resetTable();
+    G = { kind: kind, last: A.audio.ctx ? A.audio.ctx.currentTime : 0, clock: 0, ready: false, go: go };
     D.hud.hidden = false; D.hTitle.textContent = title; D.hFeed.textContent = ''; D.hCount.textContent = ''; D.hScore.textContent = '';
     D.hFill.style.width = '0%'; D.hBar.className = 'hud-bar';
+    D.hMain.textContent = info; D.hGo.hidden = false;
+    if (D.smid) D.smid.classList.add('coaching');
+    highlight([]);
     return true;
   }
 
   function end(quit, lines) {
     highlight([]);
-    D.hud.hidden = true;
+    D.hud.hidden = true; D.hGo.hidden = true;
+    if (D.smid) D.smid.classList.remove('coaching');
     var kind = G && G.kind;
     G = null;
     if (quit || !lines) return;
@@ -286,7 +315,7 @@
   function startByKind(k) { if (k === 'crowd') startCrowd(); else startSet(); }
 
   function tick() {
-    if (!G || !A.audio.ctx) return;
+    if (!G || !G.ready || !A.audio.ctx) return;
     var ct = A.audio.ctx.currentTime, dt = Math.max(0, Math.min(0.25, ct - G.last));
     G.last = ct;
     if (G.kind === 'crowd') tickCrowd(dt); else tickSet(dt);

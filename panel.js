@@ -128,10 +128,12 @@
   function channelStrip(n, refs) {
     var c = el('div', 'chan c' + n);
     var knobs = el('div', 'cknobs');
-    knobs.appendChild(UI.knob({
+    var tk = UI.knob({
       label: 'TRIM', min: 0, max: 1, def: 0.5, snap: 0.03, fmt: F.trim,
       onChange: function (v) { if (refs.onTrim) refs.onTrim(n - 1, v); }
-    }).el);
+    });
+    refs.ctrl.trim[n - 1] = tk;
+    knobs.appendChild(tk.el);
     refs.eqKnobs[n - 1] = {};
     [['HI', 'hi'], ['MID', 'mid'], ['LOW', 'low']].forEach(function (b) {
       var k = UI.knob({
@@ -139,12 +141,15 @@
         onChange: function (v) { if (refs.onEq) refs.onEq(n - 1, b[1], v); }
       });
       refs.eqKnobs[n - 1][b[1]] = k.el;
+      refs.ctrl[b[1]][n - 1] = k;
       knobs.appendChild(k.el);
     });
-    knobs.appendChild(UI.knob({
+    var ck = UI.knob({
       label: 'CFX', sub: 'LOW · HI', min: -1, max: 1, def: 0, snap: 0.03, fmt: F.cfx,
       onChange: function (v) { if (refs.onCfx) refs.onCfx(n - 1, v); }
-    }).el);
+    });
+    refs.ctrl.cfx[n - 1] = ck;
+    knobs.appendChild(ck.el);
     c.appendChild(knobs);
     var low = el('div', 'clow');
     var cueB = UI.button({ label: 'CUE', cls: 'hpcue', help: 'chCue' });
@@ -156,6 +161,7 @@
       onChange: function (v) { if (refs.onChannel) refs.onChannel(n - 1, v); }
     });
     refs.chanFaders[n - 1] = cf.el;
+    refs.ctrl.chan[n - 1] = cf;
     low.appendChild(cf.el);
     c.appendChild(low);
     return c;
@@ -257,6 +263,7 @@
       onChange: function (v) { if (refs.onCrossfader) refs.onCrossfader(v); }
     });
     refs.xfader = xff.el;
+    refs.ctrl.xf = xff;
     xf.appendChild(xff.el);
     m.appendChild(xf);
 
@@ -264,7 +271,7 @@
   }
 
   function build(screenRoot, panelRoot) {
-    var refs = { decks: [], cueBtns: [], eqKnobs: [], chanFaders: [] };
+    var refs = { decks: [], cueBtns: [], eqKnobs: [], chanFaders: [], ctrl: { trim: [], hi: [], mid: [], low: [], cfx: [], chan: [], xf: null } };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
     mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 10 · audio sin iniciar</div>' +
@@ -281,8 +288,9 @@
     refs.xyBtn = UI.button({ label: 'PAD XY', cls: 'menuitem', sub: 'extra · no FLX4' });
     refs.helpBtn = UI.button({ label: '? AYUDA', cls: 'menuitem', sub: 'toca un control' });
     refs.vibBtn = UI.button({ label: 'VIBRACIÓN', cls: 'menuitem', sub: 'al pulsar' });
+    refs.splitBtn = UI.button({ label: 'SPLIT', cls: 'menuitem', sub: 'qué oreja es la preescucha' });
     refs.menuClose = UI.button({ label: '✕', cls: 'menuitem close' });
-    [refs.libBtn, refs.schoolBtn, refs.xyBtn, refs.helpBtn, refs.vibBtn, refs.menuClose].forEach(function (b) { menu.appendChild(b.el); });
+    [refs.libBtn, refs.schoolBtn, refs.xyBtn, refs.helpBtn, refs.vibBtn, refs.splitBtn, refs.menuClose].forEach(function (b) { menu.appendChild(b.el); });
     mid.appendChild(menu);
     // pad XY de efectos (como el de algunos programas de DJ; la FLX4 no lo tiene)
     var xy = el('div', 'xypad'); xy.hidden = true;

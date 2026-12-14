@@ -221,6 +221,13 @@
   Mixer.prototype.setHpMix = function (v) { this.hp.mix = v; this._updateOut(); };
   Mixer.prototype.setHpLevel = function (v) { this.hp.level = v; this._updateOut(); };
   Mixer.prototype.setOutMode = function (m) { this.hp.mode = m; this._updateOut(); };
+  // SPLIT invertido: preescucha a la derecha y sala a la izquierda
+  Mixer.prototype.setSplitSwap = function (on) {
+    this.hp.swap = !!on;
+    try { this.splitCue.disconnect(); this.splitMst.disconnect(); } catch (e) { /* nada */ }
+    this.splitCue.connect(this.merger, 0, on ? 1 : 0);
+    this.splitMst.connect(this.merger, 0, on ? 0 : 1);
+  };
 
   // state: { trim: [v, v], chan: [v, v], eq: [{low, mid, hi}, {…}], cfx: [x, x], xf: x, master: v }
   Mixer.prototype.apply = function (s) {

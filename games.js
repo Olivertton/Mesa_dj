@@ -46,16 +46,23 @@
       b.getChannelData(0).set(d[k]);
       snd[k] = b;
     });
+    var sr = ctx.sampleRate;
+    function mk(len, f) { var b = ctx.createBuffer(1, Math.floor(len * sr), sr), d = b.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = f(i / sr); return b; }
+    snd.bass = mk(0.2, function (t) { return Math.sin(2 * Math.PI * 55 * t) * Math.min(1, t / 0.005) * Math.exp(-t * 10) * 0.9; });
+    snd.stab = mk(0.3, function (t) {
+      var x = 0; [220, 277.2, 329.6, 440].forEach(function (f) { var p = f * t; x += 2 * (p - Math.floor(p)) - 1; });
+      return Math.tanh(x * 0.5) * Math.exp(-t * 9) * 0.5;
+    });
     out = ctx.createGain(); out.gain.value = 0.8;
     out.connect(A.audio.mixer.samplerInput());
     return true;
   }
   var srcs = [];
-  function play(buf, when, gain, rate) {
+  function play(buf, when, gain, rate, dest) {
     var ctx = A.audio.ctx, s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buf; if (rate) s.playbackRate.value = rate;
     g.gain.value = gain;
-    s.connect(g); g.connect(out);
+    s.connect(g); g.connect(dest || out);
     s.start(Math.max(ctx.currentTime, when));
     srcs.push(s);
     s.onended = function () { var i = srcs.indexOf(s); if (i >= 0) srcs.splice(i, 1); try { g.disconnect(); } catch (e) { /* nada */ } };
@@ -77,6 +84,7 @@
     q.addEventListener('click', quit);
     m.appendChild(h);
     D.gInfo = m.appendChild(el('p', 'g-info'));
+    D.gOpts = m.appendChild(el('div', 'g-opts'));
     D.gFeed = m.appendChild(el('div', 'g-feed'));
     D.gBtns = m.appendChild(el('div', 'g-btns'));
     D.gEnd = m.appendChild(el('div', 'g-end'));
@@ -89,13 +97,43 @@
       x.addEventListener('pointerdown', function (e) { e.preventDefault(); if (root.UI) root.UI.haptic(); b[1](); });
     });
   }
-  function open(title, info) {
-    if (!ensureSound()) { A.flash('Toca la pantalla para activar el audio y vuelve a intentarlo'); return false; }
+  // Pantalla de inicio de cada juego: explicación, opciones y EMPEZAR (con cuenta atrás 3, 2, 1).
+  var tok = 0;
+  function intro(title, info, opts, go) {
+    if (!ensureSound()) { A.flash('Toca la pantalla para activar el audio y vuelve a intentarlo'); return; }
+    stopAll(); if (run && run.timer) clearTimeout(run.timer); run = null; tok++;
     D.ov.hidden = false; D.gEnd.textContent = ''; D.gFeed.textContent = ''; D.gFeed.className = 'g-feed';
-    D.gTitle.textContent = title; D.gInfo.textContent = info;
-    return true;
+    D.gTitle.textContent = title; D.gInfo.textContent = info; D.gRound.textContent = ''; D.gScore.textContent = '';
+    D.gOpts.textContent = '';
+    if (opts) opts(D.gOpts);
+    buttons([['EMPEZAR', function () { stopAll(); D.gOpts.textContent = ''; countdown(go); }]]);
   }
-  function quit() { stopAll(); if (run && run.timer) clearTimeout(run.timer); run = null; D.ov.hidden = true; renderRecords(); }
+  function countdown(go) {
+    var t = ++tok, n = 3;
+    D.gBtns.textContent = '';
+    D.gFeed.className = 'g-feed big'; D.gFeed.textContent = '3';
+    var iv = setInterval(function () {
+      if (t !== tok) { clearInterval(iv); return; }
+      n--;
+      if (n > 0) { D.gFeed.textContent = String(n); return; }
+      clearInterval(iv);
+      D.gFeed.textContent = '¡YA!';
+      setTimeout(function () { if (t !== tok) return; D.gFeed.textContent = ''; D.gFeed.className = 'g-feed'; go(); }, 400);
+    }, 700);
+  }
+  function quit() { tok++; stopAll(); if (run && run.timer) clearTimeout(run.timer); run = null; D.ov.hidden = true; renderRecords(); }
+
+  // Selector de nivel (se recuerda)
+  function levelPicker(box, levels, key, def) {
+    var cur = loadOpt(key, def), row = box.appendChild(el('div', 'g-lv'));
+    row.appendChild(el('span', '', 'Nivel:'));
+    Object.keys(levels).forEach(function (k) {
+      var b = row.appendChild(el('button', 'rec-tab' + (k === cur ? ' on' : ''), levels[k].label));
+      b.addEventListener('click', function () { saveOpt(key, k); [].forEach.call(row.querySelectorAll('button'), function (x) { x.classList.remove('on'); }); b.classList.add('on'); });
+    });
+  }
+  function loadOpt(k, d) { try { return localStorage.getItem('mesadj.' + k) || d; } catch (e) { return d; } }
+  function saveOpt(k, v) { try { localStorage.setItem('mesadj.' + k, v); } catch (e) { /* nada */ } }
   function feed(text, good) { D.gFeed.textContent = text; D.gFeed.className = 'g-feed ' + (good ? 'good' : 'bad'); }
   function finishGame(lines) {
     stopAll();
@@ -104,22 +142,45 @@
     lines.forEach(function (l) { D.gEnd.appendChild(el('div', l[1] ? 'g-rec' : '', l[0])); });
     var again = D.gEnd.appendChild(el('button', 'lm-btn acc', 'Otra vez'));
     var g = run.game; run = null;
-    again.addEventListener('click', function () { GAMES[g].start(); });
+    again.addEventListener('click', function () { GAMES.filter(function (x) { return x.id === g; })[0].start(); });
   }
 
   // ---------- juego 1: ¿quién va delante? ----------
+  var LV_A = { easy: { label: 'Fácil', start: 0.12, min: 0.015 }, normal: { label: 'Normal', start: 0.06, min: 0.004 }, hard: { label: 'Difícil', start: 0.03, min: 0.002 } };
   function gameAhead() {
-    if (!open('¿Quién va delante?', 'Suenan dos bombos casi a la vez: el grave es el deck 1 y el agudo el deck 2. ¿El agudo va DELANTE (llega antes) o DETRÁS? Cuanto más aciertes, más pequeño será el desfase.')) return;
-    run = { game: 0, round: 0, rounds: 10, off: 0.06, pts: 0, best: null, streak: 0 };
-    nextAhead();
+    intro('¿Quién va delante?', 'Suenan dos bombos casi a la vez: el grave es el deck 1 y el agudo el deck 2. ¿El agudo va DELANTE (suena justo antes del grave) o DETRÁS (justo después)? Si aciertas, el desfase se hace más pequeño. Si te cuesta, empieza en Fácil y escucha antes el ejemplo.',
+      function (box) {
+        levelPicker(box, LV_A, 'earAlvl', 'easy');
+        var ex = box.appendChild(el('button', 'lm-btn', '▶ Escuchar ejemplo'));
+        ex.addEventListener('click', exampleAhead);
+      },
+      function () {
+        var lv = LV_A[loadOpt('earAlvl', 'easy')] || LV_A.easy;
+        run = { game: 'ahead', round: 0, rounds: 10, off: lv.start, min: lv.min, pts: 0, best: null, streak: 0 };
+        nextAhead();
+      });
+  }
+  // Ejemplo exagerado: 8 pulsos con el agudo DELANTE y 8 con el agudo DETRÁS, con el texto de lo que suena.
+  function exampleAhead() {
+    stopAll();
+    var t0 = A.audio.ctx.currentTime + 0.2, off = 0.14, t = tok;
+    for (var k = 0; k < 16; k++) {
+      var tt = t0 + k * BEAT;
+      play(snd.kick, tt, 0.75);
+      play(snd.kick, tt + (k < 8 ? -off : off), 0.5, DECK2_RATE);
+    }
+    D.gFeed.className = 'g-feed good'; D.gFeed.textContent = 'Ejemplo 1: el agudo va DELANTE (tak-pum, tak-pum)';
+    setTimeout(function () { if (t === tok) D.gFeed.textContent = 'Ejemplo 2: el agudo va DETRÁS (pum-tak, pum-tak)'; }, (0.2 + 8 * BEAT) * 1000);
+    setTimeout(function () { if (t === tok) { D.gFeed.textContent = 'Cuando quieras, EMPEZAR'; D.gFeed.className = 'g-feed'; } }, (0.2 + 16 * BEAT) * 1000);
   }
   function nextAhead() {
     var r = run;
     if (r.round >= r.rounds) {
       var rec = r.best != null && log('earA', r.best * 1000, true);
+      var lvName = (LV_A[loadOpt('earAlvl', 'easy')] || LV_A.easy).label;
       log('earApts', r.pts, false);
       finishGame([['Puntos: ' + r.pts], [r.best != null ? 'Tu oído distingue desfases de ' + Math.round(r.best * 1000) + ' ms' : 'Sin aciertos esta vez: repite con calma'],
-        [rec ? '¡Nuevo récord!' : '', true], ['En una mezcla real, por debajo de ~10 ms ya suena como un solo bombo.']]);
+        [rec ? '¡Nuevo récord!' : '', true], ['Nivel: ' + lvName + '. En una mezcla real, por debajo de ~10 ms ya suena como un solo bombo.' + (r.best != null && r.best * 1000 < 20 && lvName === 'Fácil' ? ' ¡Prueba ya el nivel Normal!' : '')]]);
       return;
     }
     r.round++; r.ahead = Math.random() < 0.5; r.answered = false;
@@ -146,7 +207,7 @@
       r.pts += p;
       if (r.best == null || r.off < r.best) r.best = r.off;
       feed('¡Bien! Iba ' + (r.ahead ? 'delante' : 'detrás') + ' ' + ms + ' ms · +' + p + (r.streak > 1 ? ' (racha ×' + r.streak + ')' : ''), true);
-      r.off = Math.max(0.004, r.off * 0.7);
+      r.off = Math.max(r.min || 0.004, r.off * 0.7);
     } else {
       r.streak = 0;
       feed('No: iba ' + (r.ahead ? 'DELANTE' : 'DETRÁS') + ' (' + ms + ' ms). Bajamos la dificultad.', false);
@@ -158,9 +219,10 @@
 
   // ---------- juego 2: ¿más rápido o más lento? ----------
   function gameTempo() {
-    if (!open('¿Más rápido o más lento?', 'Los dos bombos empiezan juntos, pero el agudo (deck 2) va a otro tempo y se va separando. ¿Va más RÁPIDO (se adelanta) o más LENTO (se queda atrás)? La diferencia se irá reduciendo.')) return;
-    run = { game: 1, round: 0, rounds: 10, d: 0.03, pts: 0, best: null, streak: 0 };
-    nextTempo();
+    intro('¿Más rápido o más lento?', 'Los dos bombos empiezan juntos, pero el agudo (deck 2) va a otro tempo y se va separando poco a poco. ¿Va más RÁPIDO (cada vez llega antes) o más LENTO (cada vez llega después)? La diferencia se irá reduciendo.', null, function () {
+      run = { game: 'tempo', round: 0, rounds: 10, d: 0.03, pts: 0, best: null, streak: 0 };
+      nextTempo();
+    });
   }
   function nextTempo() {
     var r = run;
@@ -207,8 +269,10 @@
   // ---------- juego 3: atrapa el 1 ----------
   var PHRASE = 32;            // pulsos por frase (8 compases)
   function gameOne() {
-    if (!open('Atrapa el 1', 'Frases de 8 compases. El platillo marca el primer 1; luego cuenta tú y pulsa ¡EL 1! justo cuando empiece cada frase nueva (algo cambia en cada una). Sin contador: solo oído.')) return;
-    var r = run = { game: 2, pts: 0, streak: 0, hits: [], phrases: 6, claimed: {} };
+    intro('Atrapa el 1', 'Frases de 8 compases (8 × 4 pulsos). El platillo marca el primer 1; después cuenta tú (1-2-3-4, 2-2-3-4…) y pulsa ¡EL 1! justo cuando empiece cada frase nueva: en cada una cambia algo (entran palmas, se van los charles…). Sin contador: solo oído.', null, startOne);
+  }
+  function startOne() {
+    var r = run = { game: 'one', pts: 0, streak: 0, hits: [], phrases: 6, claimed: {} };
     stopAll();
     var t0 = A.audio.ctx.currentTime + 0.4;
     r.t0 = t0;
@@ -235,7 +299,7 @@
   }
   function tapOne() {
     var r = run;
-    if (!r || r.game !== 2) return;
+    if (!r || r.game !== 'one') return;
     var t = heardNow(), x = (t - r.t0) / BEAT / PHRASE, p = Math.round(x);
     var off = (x - p) * PHRASE;                                  // en pulsos
     if (p < 1 || p >= r.phrases || Math.abs(off) > 2 || r.claimed[p]) { feed('Fuera de tiempo: espera al 1 de la siguiente frase', false); r.streak = 0; return; }
@@ -258,11 +322,133 @@
       [rec ? '¡Nuevo récord!' : '', true], ['Si siempre llegas tarde, puede ser el retardo del audio (sobre todo con Bluetooth): usa auriculares con cable.']]);
   }
 
+  // ---------- juego: ¿cuadrados o no? ----------
+  function gameSync() {
+    intro('¿Cuadrados o no?', 'El primer paso para cuadrar a oído: suenan dos bombos (grave y agudo). A veces caen exactamente a la vez (CUADRADOS: suena un solo golpe) y a veces uno va un poco movido (DESCUADRADOS: suena doble, "pa-pam"). ¿Cuál es? El desfase se hará cada vez más pequeño.', null, function () {
+      run = { game: 'sync', round: 0, rounds: 10, off: 0.05, pts: 0, best: null, streak: 0 };
+      nextSync();
+    });
+  }
+  function nextSync() {
+    var r = run;
+    if (r.round >= r.rounds) {
+      var rec = r.best != null && log('earC', r.best * 1000, true);
+      finishGame([['Puntos: ' + r.pts], [r.best != null ? 'Notas descuadres de ' + Math.round(r.best * 1000) + ' ms' : 'Sin aciertos esta vez: repite con calma'],
+        [rec ? '¡Nuevo récord!' : '', true], ['Cuando lo tengas fácil, pasa a "¿Quién va delante?": además de notar el descuadre, sabrás hacia dónde corregir.']]);
+      return;
+    }
+    r.round++; r.sync = Math.random() < 0.5; r.sign = Math.random() < 0.5 ? -1 : 1; r.answered = false;
+    D.gRound.textContent = 'Ronda ' + r.round + '/' + r.rounds + ' · desfase en juego ' + Math.round(r.off * 1000) + ' ms';
+    D.gScore.textContent = r.pts + ' puntos';
+    stopAll();
+    var t0 = A.audio.ctx.currentTime + 0.25, d = r.sync ? 0 : r.sign * r.off;
+    for (var k = 0; k < 40; k++) {
+      var t = t0 + k * BEAT;
+      play(snd.kick, t, 0.75);
+      play(snd.kick, t + d, 0.5, DECK2_RATE);
+      play(snd.hat, t + BEAT / 2, 0.22);
+    }
+    buttons([['CUADRADOS', function () { answerSync(true); }], ['DESCUADRADOS', function () { answerSync(false); }]]);
+  }
+  function answerSync(sync) {
+    var r = run;
+    if (!r || r.answered) return;
+    r.answered = true;
+    var ok = sync === r.sync, ms = Math.round(r.off * 1000);
+    if (ok) {
+      r.streak++;
+      var p = Math.round((r.sync ? 20 : 10 + 400 / ms) * (1 + 0.25 * (r.streak - 1)));
+      r.pts += p;
+      if (!r.sync) { if (r.best == null || r.off < r.best) r.best = r.off; r.off = Math.max(0.003, r.off * 0.72); }
+      feed('¡Bien! ' + (r.sync ? 'Estaban cuadrados' : 'Estaban descuadrados ' + ms + ' ms') + ' · +' + p + (r.streak > 1 ? ' (racha ×' + r.streak + ')' : ''), true);
+    } else {
+      r.streak = 0;
+      feed('No: ' + (r.sync ? 'estaban CUADRADOS (un solo golpe)' : 'estaban DESCUADRADOS ' + ms + ' ms (suena doble)') + '.', false);
+      if (!r.sync) r.off = Math.min(0.1, r.off * 1.4);
+    }
+    stopAll();
+    r.timer = setTimeout(function () { if (run === r) nextSync(); }, 1300);
+  }
+
+  // ---------- juego: ¿qué banda falta? ----------
+  function gameBand() {
+    intro('¿Qué banda falta?', 'Oído para la EQ. Suena un ritmo completo 4 compases y luego, otros 4 compases, con una banda quitada: GRAVES (bombo y bajo), MEDIOS (palmas y acorde) o AGUDOS (charles y ride). ¿Cuál falta? Si aciertas, cada vez se quita menos.', null, function () {
+      run = { game: 'band', round: 0, rounds: 8, cut: 30, pts: 0, best: null, streak: 0 };
+      var ctx = A.audio.ctx;
+      run.bus = ctx.createGain();
+      run.f = { low: ctx.createBiquadFilter(), mid: ctx.createBiquadFilter(), hi: ctx.createBiquadFilter() };
+      run.f.low.type = 'lowshelf'; run.f.low.frequency.value = 250;
+      run.f.mid.type = 'peaking'; run.f.mid.frequency.value = 1000; run.f.mid.Q.value = 0.7;
+      run.f.hi.type = 'highshelf'; run.f.hi.frequency.value = 3000;
+      run.bus.connect(run.f.low); run.f.low.connect(run.f.mid); run.f.mid.connect(run.f.hi); run.f.hi.connect(out);
+      nextBand();
+    });
+  }
+  var BANDS = [['low', 'GRAVES'], ['mid', 'MEDIOS'], ['hi', 'AGUDOS']];
+  function nextBand() {
+    var r = run;
+    if (r.round >= r.rounds) {
+      var rec = r.best != null && log('earD', r.best, true);
+      try { r.bus.disconnect(); r.f.hi.disconnect(); } catch (e) { /* nada */ }
+      finishGame([['Puntos: ' + r.pts], [r.best != null ? 'Distingues bandas quitadas solo ' + Math.round(r.best) + ' dB' : 'Sin aciertos esta vez: repite con calma'],
+        [rec ? '¡Nuevo récord!' : '', true], ['Con la EQ de la mesa, quitar unos 6–10 dB ya cambia mucho el sonido: no hace falta llevar siempre el knob al mínimo.']]);
+      return;
+    }
+    r.round++; r.band = BANDS[Math.floor(Math.random() * 3)]; r.answered = false;
+    D.gRound.textContent = 'Ronda ' + r.round + '/' + r.rounds + ' · se quitan ' + Math.round(r.cut) + ' dB';
+    D.gScore.textContent = r.pts + ' puntos';
+    playBand();
+    buttons([['GRAVES', function () { answerBand('low'); }], ['MEDIOS', function () { answerBand('mid'); }], ['AGUDOS', function () { answerBand('hi'); }], ['↻ Otra vez', function () { playBand(); }]]);
+  }
+  function playBand() {
+    var r = run, ctx = A.audio.ctx, t0 = ctx.currentTime + 0.25, tB = t0 + 16 * BEAT, bus = r.bus;
+    stopAll();
+    ['low', 'mid', 'hi'].forEach(function (b) {
+      var g = r.f[b].gain; g.cancelScheduledValues(0); g.setValueAtTime(0, ctx.currentTime);
+      if (b === r.band[0]) g.setValueAtTime(-r.cut, tB);
+    });
+    for (var k = 0; k < 32; k++) {
+      var t = t0 + k * BEAT;
+      play(snd.kick, t, 0.7, 0, bus);
+      play(snd.bass, t + BEAT / 2, 0.6, 0, bus);
+      for (var q = 0; q < 4; q++) play(snd.hat, t + q * BEAT / 4, q % 2 ? 0.16 : 0.1, 0, bus);
+      if (k % 2 === 1) play(snd.clap, t, 0.35, 0, bus);
+      if (k % 4 === 2) play(snd.stab, t + BEAT / 2, 0.45, 0, bus);
+      play(snd.ride, t + BEAT / 2, 0.12, 0, bus);
+    }
+    D.gFeed.className = 'g-feed'; D.gFeed.textContent = 'Primero completo…';
+    var tk = tok;
+    setTimeout(function () { if (tk === tok && run === r && !r.answered) D.gFeed.textContent = '…y ahora con una banda quitada. ¿Cuál falta?'; }, (0.25 + 16 * BEAT) * 1000);
+  }
+  function answerBand(b) {
+    var r = run;
+    if (!r || r.answered) return;
+    r.answered = true;
+    var ok = b === r.band[0], db = Math.round(r.cut);
+    if (ok) {
+      r.streak++;
+      var p = Math.round((10 + 300 / db) * (1 + 0.25 * (r.streak - 1)));
+      r.pts += p;
+      if (r.best == null || r.cut < r.best) r.best = r.cut;
+      feed('¡Bien! Faltaban los ' + r.band[1] + ' (−' + db + ' dB) · +' + p, true);
+      r.cut = Math.max(3, r.cut * 0.72);
+    } else {
+      r.streak = 0;
+      feed('No: faltaban los ' + r.band[1] + ' (−' + db + ' dB).', false);
+      r.cut = Math.min(30, r.cut * 1.35);
+    }
+    stopAll();
+    r.timer = setTimeout(function () { if (run === r) nextBand(); }, 1500);
+  }
+
   var GAMES = [
-    { title: '¿Quién va delante?', desc: 'Oído para el desfase entre bombos. La base para cuadrar sin SYNC.', start: gameAhead },
-    { title: '¿Más rápido o más lento?', desc: 'Oído para el tempo: ¿el deck 2 se adelanta o se queda atrás?', start: gameTempo },
-    { title: 'Atrapa el 1', desc: 'Cuenta frases de 8 compases y pulsa en el 1 de cada una, de oído.', start: gameOne }
+    { id: 'sync', title: '¿Cuadrados o no?', desc: 'El más fácil: ¿los dos bombos caen juntos o suenan doble? Empieza por aquí.', start: gameSync },
+    { id: 'ahead', title: '¿Quién va delante?', desc: 'Oído para el desfase y hacia dónde corregir. Con niveles y un ejemplo para escuchar.', start: gameAhead },
+    { id: 'tempo', title: '¿Más rápido o más lento?', desc: 'Oído para el tempo: ¿el deck 2 se adelanta o se queda atrás?', start: gameTempo },
+    { id: 'band', title: '¿Qué banda falta?', desc: 'Oído para la EQ: graves, medios o agudos quitados.', start: gameBand },
+    { id: 'one', title: 'Atrapa el 1', desc: 'Cuenta frases de 8 compases y pulsa en el 1 de cada una, de oído.', start: gameOne }
   ];
+
 
   // ---------- tarjetas en la ventana de la Escuela ----------
   function buildCards(container) {
@@ -288,8 +474,10 @@
   }
 
   var METRICS = [
+    { k: 'earC', name: 'Cuadrados o no', unit: 'ms', lower: true, f: function (v) { return Math.round(v) + ' ms'; } },
     { k: 'earA', name: 'Delante/detrás', unit: 'ms', lower: true, f: function (v) { return Math.round(v) + ' ms'; } },
     { k: 'earB', name: 'Tempo', unit: '%', lower: true, f: function (v) { return v.toFixed(2) + ' %'; } },
+    { k: 'earD', name: 'Banda que falta', unit: 'dB', lower: true, f: function (v) { return Math.round(v) + ' dB'; } },
     { k: 'one', name: 'Atrapa el 1', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },
     { k: 'crowd', name: '¡El público pide!', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },
     { k: 'set', name: 'Modo set', unit: 'puntos', lower: false, f: function (v) { return Math.round(v) + ' pts'; } },

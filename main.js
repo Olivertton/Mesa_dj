@@ -24,6 +24,7 @@
       audio.mixer = new Mixer(audio.ctx);
       audio.mixer.apply(mixState);
       if (mixState.smartCfx) audio.mixer.setSmartCfx(mixState.smartCfx);
+      if (mixState.hp.swap) audio.mixer.setSplitSwap(true);
       audio.sampler = new Sampler(audio.ctx, audio.mixer.samplerInput(), 8);
       decks.forEach(function (d, i) { d.init(audio.ctx, audio.mixer.input(i)); });
     }
@@ -340,7 +341,8 @@
   var PAD_MODES = ['hotcue', 'fx', 'beatjump', 'sampler'];          // el modo BEAT LOOP es BEAT JUMP con SHIFT
   var padMode = ['hotcue', 'hotcue'], padShown = [[], []];
   var OUT_MODES = ['MASTER', 'AURIC.', 'SPLIT'];
-  var OUT_HINT = ['solo master', 'mezcla CUE↔MASTER', 'izq. CUE · der. MASTER'];
+  var OUT_HINT = ['solo la sala (master)', 'mezcla preescucha ↔ sala con MIX', ''];
+  function splitHint() { return mixState.hp.swap ? 'oreja izq. = SALA · der. = PREESCUCHA (CUE)' : 'oreja izq. = PREESCUCHA (CUE) · der. = SALA'; }
 
   function beatLabel(b) {
     var a = Math.abs(b);
@@ -468,7 +470,7 @@
     mixState.hp.mode = m;
     if (audio.mixer) audio.mixer.setOutMode(m);
     refs.outBtn.btn.textContent = 'SALIDA: ' + OUT_MODES[m];
-    flash('Salida ' + OUT_MODES[m] + ': ' + OUT_HINT[m]);
+    flash('Salida ' + OUT_MODES[m] + ': ' + (m === 2 ? splitHint() : OUT_HINT[m]));
   });
 
   // ---- etapa 6: Beat FX y PAD FX -----------------------------------------
@@ -660,7 +662,18 @@
   // ---- etapa 10: menú, ayuda, vibración, SMART CFX y SMART FADER ----------
   refs.menuBtn.btn.addEventListener('click', function () { refs.menu.hidden = !refs.menu.hidden; vibLabel(); });
   refs.menuClose.btn.addEventListener('click', function () { refs.menu.hidden = true; });
-  function vibLabel() { refs.vibBtn.btn.textContent = 'VIBRACIÓN: ' + (UI.vibrate() ? 'SÍ' : 'NO'); }
+  function vibLabel() {
+    refs.vibBtn.btn.textContent = 'VIBRACIÓN: ' + (UI.vibrate() ? 'SÍ' : 'NO');
+    refs.splitBtn.btn.textContent = 'SPLIT: CUE ' + (mixState.hp.swap ? 'DER.' : 'IZQ.');
+  }
+  try { mixState.hp.swap = localStorage.getItem('mesadj.splitswap') === '1'; } catch (e) { /* nada */ }
+  refs.splitBtn.btn.addEventListener('click', function () {
+    mixState.hp.swap = !mixState.hp.swap;
+    try { localStorage.setItem('mesadj.splitswap', mixState.hp.swap ? '1' : '0'); } catch (e) { /* nada */ }
+    if (audio.mixer) audio.mixer.setSplitSwap(mixState.hp.swap);
+    vibLabel();
+    flash('SPLIT: ' + splitHint());
+  });
   refs.vibBtn.btn.addEventListener('click', function () { UI.setVibrate(!UI.vibrate()); vibLabel(); UI.haptic(); });
 
   // Modo ayuda: mientras está activo, tocar un control explica qué hace (y no lo acciona).
@@ -730,7 +743,37 @@
   }
 
   // ---- etapa 9: Escuela -----------------------------------------------------
+  /* Prepara la mesa para una lección o un juego: decks parados en su "1" (o en su cue), sin bucles, sin SYNC,
+   * tempo a 0, y el mezclador al centro (TRIM, EQ y CFX al centro, faders arriba, crossfader al centro, CUE y efectos
+   * apagados). Se respetan el volumen master y la SALIDA / auriculares que hayas elegido. */
+  function resetTable() {
+    decks.forEach(function (d, i) {
+      if (d.scr) d.scratchEnd();
+      if (d._roll) d.rollEnd();
+      d.pause();
+      if (d.loopActive) d.exitLoop();
+      d.syncTo = null; adj[i] = null;
+      d.setTempo(0); refs.decks[i].tempo.set(0);
+      if (d.buffer) { var p = d.downbeat != null ? d.downbeat : d.cuePoint; d.cuePoint = p; d.pos = p; }
+    });
+    var C = refs.ctrl;
+    for (var i = 0; i < 2; i++) {
+      mixState.trim[i] = 0.5; C.trim[i].set(0.5);
+      ['hi', 'mid', 'low'].forEach(function (b) { mixState.eq[i][b] = 0.5; C[b][i].set(0.5); });
+      mixState.cfx[i] = 0; C.cfx[i].set(0);
+      mixState.chan[i] = 1; C.chan[i].set(1);
+      mixState.hp.cue[i] = false; refs.cueBtns[i].setOn(false);
+    }
+    mixState.xf = 0; C.xf.set(0);
+    fxState.on = false;
+    mixState.smartCfx = 0; refs.smartCfx.setOn(false);
+    mixState.smartFader = false; refs.smartFader.setOn(false);
+    if (audio.mixer) { audio.mixer.apply(mixState); audio.mixer.setSmartCfx(0); audio.mixer.setSmartLow(0, 0); audio.mixer.setSmartLow(1, 0); }
+  }
+  function pauseAll() { decks.forEach(function (d) { if (d.scr) d.scratchEnd(); d.pause(); }); }
+
   School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
+                resetTable: resetTable, pauseAll: pauseAll,
                 loadFromLibrary: loadFromLibrary, audio: audio, vu: function (i) { return vuShown[i]; } }, document.getElementById('screen'), refs.smid);
   refs.schoolBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
 

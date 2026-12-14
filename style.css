@@ -444,3 +444,19 @@ body.helpmode .help-sel { outline: 2px solid var(--accent) !important; }
 .coach.done .coach-text { color: #b8f5cf; font-size: clamp(13px, 2.8vh, 22px); font-weight: 800; text-align: center; display: flex; align-items: center; justify-content: center; }
 .sum-need { margin-top: 4px !important; font-weight: 700; color: #ffcf8a; } .sum-need.good { color: #35d07f; }
 .sc-starrule { color: var(--accent) !important; font-weight: 600; }
+
+/* la caja de la lección / del juego ocupa la pantalla central pero deja a la vista SALIDA y MENÚ */
+.smid.coaching { justify-content: flex-start; padding: 3px; gap: 3px; }
+.smid.coaching > .brand, .smid.coaching > .status, .smid.coaching > .fxinfo, .smid.coaching > .legend { display: none; }
+.smid.coaching > .coach, .smid.coaching > .hud { position: relative; inset: auto; flex: 1 1 auto; width: 100%; min-height: 0; }
+.smid.coaching > .srow { flex: 0 0 auto; }
+.smid.coaching .srow .outmode .sub { display: none; }
+.coach-text.count { font-size: clamp(28px, 7vh, 54px); font-weight: 900; color: var(--accent); text-align: center; display: flex; align-items: center; justify-content: center; }
+.sum-p { margin: 0 0 6px !important; }
+.lm-btn.sm { padding: 4px 10px; }
+.hud-go { align-self: center; background: #c9a8ff; color: #111; border: 0; border-radius: 8px; font: inherit; font-weight: 800; padding: 4px 18px; font-size: clamp(11px, 2.2vh, 16px); }
+.hud-go[hidden] { display: none; }
+.g-opts { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.g-lv { display: flex; gap: 6px; align-items: center; }
+.g-lv span { color: var(--dim); }
+.g-feed.big { font-size: clamp(34px, 9vh, 72px); color: var(--accent); }
