@@ -67,8 +67,34 @@
     plat.appendChild(el('span', 'jlogo', 'DDJ-FLX4'));
     jog.appendChild(ring); jog.appendChild(plat);
     jw.appendChild(jog);
+    // disco plegado (como djay): en su sitio, EQ y filtro del canal en grande y botones para frenar / empujar
+    d.foldBtn = el('button', 'jfold', '▾ Plegar disco'); d.foldBtn.type = 'button';
+    jw.appendChild(d.foldBtn);
+    var dm = el('div', 'dmix');
+    var dmHead = dm.appendChild(el('div', 'dm-head'));
+    dmHead.appendChild(el('span', 'dm-title', 'EQ · FILTRO · CANAL ' + n));
+    d.unfoldBtn = dmHead.appendChild(el('button', 'jfold open', '◉ Disco')); d.unfoldBtn.type = 'button';
+    var dmF = dm.appendChild(el('div', 'dm-faders'));
+    d.dmix = {};
+    [['LOW', 'low'], ['MID', 'mid'], ['HI', 'hi']].forEach(function (b) {
+      var f = UI.fader({ orient: 'v', min: 0, max: 1, def: 0.5, value: 0.5, cls: 'dmf', fmt: F.eq(b[0]),
+        onChange: function (v) { if (refs.onEq) refs.onEq(n - 1, b[1], v); } });
+      var col = dmF.appendChild(el('div', 'dm-col'));
+      col.appendChild(f.el); col.appendChild(el('span', 'dm-lbl', b[0]));
+      d.dmix[b[1]] = f;
+    });
+    var fc = UI.fader({ orient: 'v', min: -1, max: 1, def: 0, value: 0, cls: 'dmf cfxf', fmt: F.cfx,
+      onChange: function (v) { if (refs.onCfx) refs.onCfx(n - 1, v); } });
+    var fcol = dmF.appendChild(el('div', 'dm-col'));
+    fcol.appendChild(fc.el); fcol.appendChild(el('span', 'dm-lbl', 'FILTRO'));
+    d.dmix.cfx = fc;
+    var nr = dm.appendChild(el('div', 'dm-nudge'));
+    d.nudgeDown = nr.appendChild(el('button', '', '◄ Frenar')); d.nudgeDown.type = 'button';
+    nr.appendChild(el('span', 'dm-lbl', 'mantén pulsado'));
+    d.nudgeUp = nr.appendChild(el('button', '', 'Empujar ►')); d.nudgeUp.type = 'button';
+    jw.appendChild(dm);
     root.appendChild(jw);
-    d.jog = jog; d.jplat = plat;
+    d.jog = jog; d.jplat = plat; d.root = root;
 
     // fila inferior
     var bot = el('div', 'd-bottom');

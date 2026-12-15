@@ -60,13 +60,14 @@
   var PHRASE_BARS = 16;
   function phraseText(d, pos) {
     if (!d.buffer || !d.bpm) return '';
-    var ref = d.downbeat != null ? d.downbeat : d.firstBeat, period = 60 / d.bpm;
+    var ref = d.barRef(), period = 60 / d.bpm, known = d.downbeat != null;
     var beats = Math.floor((pos - ref) / period + 1e-6);
-    if (beats < 0) return d.downbeat != null ? 'antes del 1' : '';
+    if (beats < 0 && ref - pos < period * 0.5) beats = 0;   // a unos milisegundos del primer pulso (p. ej. en el segundo 0): ya cuenta como el 1
+    if (beats < 0) return 'antes del 1 · compás ' + (Math.floor(beats / 4));
     var bar = Math.floor(beats / 4), inBar = beats % 4, inPhrase = bar % PHRASE_BARS;
     var dots = '';
     for (var k = 0; k < 4; k++) dots += k <= inBar ? '●' : '○';
-    return 'F' + (Math.floor(bar / PHRASE_BARS) + 1) + (d.downbeat != null ? '' : '?') + ' · ' + (inPhrase + 1) + '/' + PHRASE_BARS +
+    return 'F' + (Math.floor(bar / PHRASE_BARS) + 1) + (known ? '' : '?') + ' · ' + (inPhrase + 1) + '/' + PHRASE_BARS +
       ' · ' + dots + ' · faltan ' + (PHRASE_BARS - inPhrase);
   }
 
@@ -259,6 +260,24 @@
     var t = d.syncTempoFor(d.syncTo);
     if (t !== null && Math.abs(t - d.tempo) > 0.0002 && !setTempoValue(i, t)) d.syncTo = null;
   }
+
+  // ---- disco plegado (como djay): se recuerda entre sesiones; por defecto, plegado ----
+  var nudgeHeld = [0, 0];
+  function isFolded() { try { return localStorage.getItem('mesadj.fold') !== '0'; } catch (e) { return true; } }
+  function setFold(on, temp) {
+    refs.decks.forEach(function (u) { u.root.classList.toggle('folded', !!on); });
+    if (!temp) { try { localStorage.setItem('mesadj.fold', on ? '1' : '0'); } catch (e) { /* nada */ } }
+  }
+  setFold(isFolded(), true);
+  refs.decks.forEach(function (u, i) {
+    u.foldBtn.addEventListener('click', function () { setFold(true); });
+    u.unfoldBtn.addEventListener('click', function () { setFold(false); });
+    [[u.nudgeDown, -1], [u.nudgeUp, 1]].forEach(function (p) {
+      function up() { nudgeHeld[i] = 0; p[0].classList.remove('on'); }
+      p[0].addEventListener('pointerdown', function (e) { e.preventDefault(); nudgeHeld[i] = p[1]; p[0].classList.add('on'); UI.haptic && UI.haptic(); });
+      p[0].addEventListener('pointerup', up); p[0].addEventListener('pointercancel', up); p[0].addEventListener('pointerleave', up);
+    });
+  });
 
   function setupDeck(i) {
     var d = decks[i], ui = refs.decks[i];
@@ -683,6 +702,10 @@
   });
 
   refs.libBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; LibUI.openManager(); });
+  // tocar el título de un deck abre la biblioteca para cargar ahí (como djay)
+  screens.forEach(function (s, i) {
+    s.title.addEventListener('click', function () { ensureAudio(); refs.xyPad.hidden = true; LibUI.openManager(i); });
+  });
 
   // ---- etapa 10: menú, ayuda, vibración, SMART CFX y SMART FADER ----------
   refs.menuBtn.btn.addEventListener('click', function () { refs.menu.hidden = !refs.menu.hidden; vibLabel(); });
@@ -798,7 +821,7 @@
   function pauseAll() { decks.forEach(function (d) { if (d.scr) d.scratchEnd(); d.pause(); }); }
 
   School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
-                resetTable: resetTable, pauseAll: pauseAll,
+                resetTable: resetTable, pauseAll: pauseAll, setFold: setFold, isFolded: function () { return refs.decks[0].root.classList.contains('folded'); },
                 loadFromLibrary: loadFromLibrary, audio: audio, vu: function (i) { return vuShown[i]; } }, document.getElementById('screen'), refs.smid);
   refs.schoolBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
 
@@ -880,14 +903,14 @@
 
   // mezclador: guardan la posición del control y, si el audio ya está en marcha, la aplican
   refs.onTrim = function (i, v) { mixState.trim[i] = v; if (audio.mixer) audio.mixer.setTrim(i, v); };
-  refs.onEq = function (i, band, v) { mixState.eq[i][band] = v; if (audio.mixer) audio.mixer.setEq(i, band, v); };
-  refs.onCfx = function (i, x) { mixState.cfx[i] = x; if (audio.mixer) audio.mixer.setCfx(i, x); };
+  refs.onEq = function (i, band, v) { mixState.eq[i][band] = v; refs.ctrl[band][i].set(v); if (audio.mixer) audio.mixer.setEq(i, band, v); };
+  refs.onCfx = function (i, x) { mixState.cfx[i] = x; refs.ctrl.cfx[i].set(x); if (audio.mixer) audio.mixer.setCfx(i, x); };
   refs.onChannel = function (i, v) { mixState.chan[i] = v; if (audio.mixer) audio.mixer.setChannel(i, v); };
   refs.onCrossfader = function (x) { mixState.xf = x; if (audio.mixer) audio.mixer.setCrossfader(x); };
   refs.onMaster = function (v) { mixState.master = v; if (audio.mixer) audio.mixer.setMaster(v); };
 
   // asa para depurar desde la consola del navegador
-  window.MesaDJ = { audio: audio, decks: decks, mixState: mixState, padMode: padMode, fxState: fxState, loadFromLibrary: loadFromLibrary };
+  window.MesaDJ = { setFold: setFold, audio: audio, decks: decks, mixState: mixState, padMode: padMode, fxState: fxState, loadFromLibrary: loadFromLibrary };
 
   // ---- bucle de dibujo ---------------------------------------------------
   var jogAngle = [null, null], ringPct = [null, null], lastStatus = 0;
@@ -921,6 +944,12 @@
 
       updateVu(i);
       updatePads(i);
+      if (nudgeHeld[i]) { jogMoveT[i] = now; d.setBend(0.04 * nudgeHeld[i]); }   // botones Frenar / Empujar: como girar el anillo del jog
+      var dmx = ui.dmix;                                                       // los faders del disco plegado siguen a los knobs del mezclador
+      if (dmx && ui.root.classList.contains('folded')) {
+        ['low', 'mid', 'hi'].forEach(function (b) { if (Math.abs(dmx[b].get() - mixState.eq[i][b]) > 1e-4) dmx[b].set(mixState.eq[i][b]); });
+        if (Math.abs(dmx.cfx.get() - mixState.cfx[i]) > 1e-4) dmx.cfx.set(mixState.cfx[i]);
+      }
       followSync(i);
       if (d.scr) d.scratchTick();
       setText(s.phrase, 'phrase', s, phraseText(d, pos));

@@ -274,27 +274,33 @@
 
   // Número de compás (1 = el compás del "1"; sin "1" marcado, se cuenta desde el primer pulso).
   function barInfo(deck, bt) {
-    var period = 60 / deck.bpm, ref = deck.downbeat != null ? deck.downbeat : deck.firstBeat;
-    var kk = Math.round((bt - ref) / period);
-    return { kk: kk, bar: Math.floor(kk / 4) + 1, start: ((kk % 4) + 4) % 4 === 0, phrase: kk % 64 === 0 };
+    var period = 60 / deck.bpm, ref = deck.barRef();
+    var kk = Math.round((bt - ref) / period), bar = Math.floor(kk / 4) + 1;
+    if (bar <= 0) bar -= 1;   // como djay: antes del 1 va el −1 (no hay compás 0)
+    return { kk: kk, bar: bar, start: ((kk % 4) + 4) % 4 === 0, phrase: kk % 64 === 0 };
   }
 
   // Rejilla con números de compás grandes (estilo rekordbox / djay) dentro de una franja [y, y+h].
   function gridWithBars(ctx, deck, t0, perPx, w, y, h, dpr, big) {
     if (!deck.bpm) return;
     var period = 60 / deck.bpm, span = w * perPx, k0 = Math.ceil((t0 - deck.firstBeat) / period);
+    // antes del inicio y después del final de la pista: zona apagada (como djay)
+    var x0 = Math.round((0 - t0) / perPx), x1 = Math.round((deck.duration - t0) / perPx);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    if (x0 > 0) ctx.fillRect(0, y, Math.min(w, x0), h);
+    if (x1 < w) ctx.fillRect(Math.max(0, x1), y, w - Math.max(0, x1), h);
     ctx.font = '700 ' + Math.round((big ? 12 : 9) * dpr) + 'px system-ui, sans-serif';
     for (var k = k0; ; k++) {
       var bt = deck.firstBeat + k * period;
       if (bt > t0 + span) break;
-      if (bt < 0) continue;
       var bx = Math.round((bt - t0) / perPx), b = barInfo(deck, bt);
       if (b.phrase && deck.downbeat != null) { ctx.fillStyle = 'rgba(255,59,59,0.9)'; ctx.fillRect(bx, y, Math.max(2, dpr * 2), h); }
-      else { ctx.fillStyle = b.start ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)'; ctx.fillRect(bx, y, Math.max(1, dpr * (b.start ? 1.5 : 1)), b.start ? h : Math.round(h * 0.2)); }
-      if (b.start && b.bar > 0) {
+      else if (b.start) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(bx, y, Math.max(1, dpr * 1.5), h); }
+      else { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(bx, y, Math.max(1, dpr), h); }   // una línea en cada pulso: se cuenta 1-2-3-4
+      if (b.start) {
         var lbl = String(b.bar), tw = ctx.measureText(lbl).width + 6 * dpr, th = Math.round((big ? 15 : 11) * dpr);
         ctx.fillStyle = 'rgba(12,13,17,0.75)'; ctx.fillRect(bx + dpr, y, tw, th);
-        ctx.fillStyle = deck.downbeat != null ? '#fff' : '#9aa0ad';
+        ctx.fillStyle = b.bar < 0 ? '#7d8390' : deck.downbeat != null ? '#fff' : '#c4c8d0';
         ctx.fillText(lbl, bx + 4 * dpr, y + th - 3 * dpr);
       }
     }

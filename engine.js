@@ -72,6 +72,9 @@
     return Math.min(p, this.buffer.duration);
   };
 
+  // Referencia del contador de compases: el "1" marcado o, si no hay, el primer pulso de la rejilla (como djay).
+  Deck.prototype.barRef = function () { return this.downbeat != null ? this.downbeat : this.firstBeat; };
+
   Deck.prototype.currentBpm = function () {
     return this.bpm ? this.bpm * (1 + this.tempo) : 0; // el empujón del jog no cuenta: es temporal
   };

@@ -168,6 +168,10 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - **Más fiel a la FLX4**: rango de tempo ±6 / ±10 / ±16 % (±10 por defecto), sin zona muerta en el centro del fader; para soltar un bucle en las lecciones se usa 4 BEAT (EXIT).
 - **PAD XY grande**: ocupa la pantalla central y los knobs del mezclador; faders, CUE de canal y crossfader siguen libres.
 - **Lecciones nuevas** (16 en total): *Prepara tu propia pista* (nivel 1, con un tema tuyo: BPM, el 1, rejilla y hot cues) y *Entra por el break* (primera transición del nivel 3). *Cambio directo al drop* pasa al nivel 3. *Ganancia, EQ y filtro* empieza con el TRIM demasiado alto y mide cuánto tardas en corregirlo.
+- **Disco plegado** (por defecto, como djay): en su sitio, LOW/MID/HI y FILTRO del canal en faders grandes (son los mismos knobs del mezclador) y botones **Frenar / Empujar** (mantener pulsado = como girar el anillo del jog). **◉ Disco** lo despliega y la app lo recuerda. En la Escuela se usa siempre la FLX4 completa, con disco.
+- **Cargar tocando el título del deck**: abre la biblioteca y la pista que toques va a ese deck.
+- **Rejilla como djay**: una línea en cada pulso, número grande en cada compás, y antes del inicio del tema la zona apagada con el compás −1.
+- **MENÚ** en una ventana propia (ya no se sale nada).
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

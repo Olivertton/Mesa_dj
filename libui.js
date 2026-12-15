@@ -57,6 +57,7 @@
     m.hidden = true;
     var head = el('div', 'lm-head');
     head.appendChild(el('b', '', 'Biblioteca'));
+    D.pick = head.appendChild(el('span', 'lm-pick')); D.pick.hidden = true;
     D.count = head.appendChild(el('span', 'lm-count'));
     D.prog = head.appendChild(el('span', 'lm-prog'));
     var imp = head.appendChild(el('button', 'lm-btn acc', '+ Importar'));
@@ -103,7 +104,7 @@
       ids.reduce(function (p, id) { return p.then(function () { return L.dropAudio(id); }); }, Promise.resolve())
         .then(function () { opts.flash('Audio liberado de ' + ids.length + ' pistas (los datos se quedan)'); return refresh(); });
     });
-    close.addEventListener('click', function () { m.hidden = true; });
+    close.addEventListener('click', function () { m.hidden = true; S.pickFor = null; });
     D.file.addEventListener('change', function () {
       var fs = [].slice.call(D.file.files || []);
       D.file.value = '';
@@ -228,7 +229,10 @@
     }
     S.view.forEach(function (t) {
       var r = row(t, 'lm-row' + (t.id === S.editId ? ' sel' : ''));
-      r.addEventListener('click', function () { S.editId = t.id; S.selId = t.id; render(); });
+      r.addEventListener('click', function () {
+        if (S.pickFor != null) { var i = S.pickFor; S.pickFor = null; D.mgr.hidden = true; opts.loadToDeck(i, t.id); return; }   // modo "elegir para el deck N"
+        S.editId = t.id; S.selId = t.id; render();
+      });
       D.list.appendChild(r);
     });
     renderEditor();
@@ -394,7 +398,11 @@
 
   root.LibUI = {
     init: function (screenRoot, o) { opts = o; buildManager(); buildBrowser(screenRoot); refresh(); },
-    openManager: function () { D.mgr.hidden = false; refresh(); },
+    openManager: function (pickFor) {
+      S.pickFor = pickFor == null ? null : pickFor;
+      D.pick.hidden = S.pickFor == null; D.pick.textContent = S.pickFor == null ? '' : 'Toca una pista para cargarla en el DECK ' + (S.pickFor + 1);
+      D.mgr.hidden = false; refresh();
+    },
     isBrowsing: function () { return !D.br.hidden; },
     toggleBrowser: function (on) {
       D.br.hidden = on === undefined ? !D.br.hidden : !on;

@@ -17,8 +17,7 @@
   // Pulsos (con decimales) desde el "1" de la frase (o desde el primer pulso si no hay "1").
   function beatsOf(d) {
     if (!d.buffer || !d.bpm) return null;
-    var ref = d.downbeat != null ? d.downbeat : d.firstBeat;
-    return (d.position() - ref) / period(d);
+    return (d.position() - d.barRef()) / period(d);
   }
   // Distancia (en pulsos) al inicio de frase (16 compases = 64 pulsos) más cercano del deck d.
   function offPhrase(d) {
@@ -431,6 +430,7 @@
     if (root.MixGames && root.MixGames.active()) root.MixGames.stop();
     if (cur) stop();
     A.resetTable();
+    if (A.setFold) { foldBefore = A.isFolded(); A.setFold(false, true); }   // en la Escuela, la FLX4 completa (con disco)
     cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0, shown: -1, ready: false };
     D.mgr.hidden = true;
     D.coach.hidden = false;
@@ -470,8 +470,10 @@
       }, 450);
     }, 700);
   }
+  var foldBefore = null;
   function stop() {
     if (cur && cur.L.cleanup) cur.L.cleanup(cur.s);
+    if (foldBefore != null && A.setFold) { A.setFold(foldBefore, true); foldBefore = null; }
     cur = null; D.coach.hidden = true; highlight([]);
     if (D.smid) D.smid.classList.remove('coaching');
     D.cText.className = 'coach-text';
