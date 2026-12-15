@@ -1,6 +1,6 @@
 /* Service worker: guarda la app en el dispositivo para que funcione sin conexión.
  * Responde desde la caché y, en segundo plano, descarga la versión nueva (se ve en la siguiente apertura). */
-var CACHE = 'mesa-dj-v19';
+var CACHE = 'mesa-dj-v20';
 var FILES = ['./', 'index.html', 'style.css', 'analyze.js', 'engine.js', 'fx.js', 'mixer.js', 'sampler.js',
   'waveform.js', 'help.js', 'controls.js', 'panel.js', 'id3.js', 'library.js', 'libui.js', 'gen.js', 'games.js', 'mixgames.js', 'school.js', 'main.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo-mark.svg'];
 

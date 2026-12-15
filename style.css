@@ -279,21 +279,21 @@ html, body {
 .jog.touch .jplat { box-shadow: 0 0 0 2px var(--accent) inset, 0 0 14px rgba(255,138,31,.45); }
 .br-row.noaudio .c-t, .lm-row.noaudio .c-t { color: var(--dim); font-style: italic; }
 .lm-head { flex-wrap: wrap; }
-.xypad {
-  position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; gap: 4px;
+.xypad {   /* grande, sobre la pantalla central y los knobs del mezclador; faders y crossfader quedan libres */
+  position: fixed; left: 34.2%; right: 34.2%; top: 0.6vh; height: 71vh; z-index: 6; display: flex; flex-direction: column; gap: 4px;
   background: #0c0d11f2; border: 1px solid #a06bff; border-radius: 8px; padding: 4px 6px;
 }
 .xypad[hidden] { display: none; }
 .xy-head { display: flex; align-items: center; gap: 8px; font-size: clamp(8px, 1.6vh, 13px); color: #c9a8ff; font-weight: 600; }
 .xy-head span { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.xy-head button { background: var(--ctl); color: var(--txt); border: 1px solid var(--line); border-radius: 5px; font: inherit; padding: 0 10px; }
+.xy-head button { background: var(--ctl); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 0 14px; min-height: 36px; }
 .xy-area {
   position: relative; flex: 1 1 auto; min-height: 0; border-radius: 6px; touch-action: none; cursor: crosshair;
   background: linear-gradient(0deg, #1a1328, #3b2266); border: 1px solid #5b3f99; overflow: hidden;
 }
-.xy-area .xl { position: absolute; bottom: 2px; font-size: 10px; color: #c9a8ff99; transform: translateX(-50%); pointer-events: none; }
-.xy-area .yl { position: absolute; left: 4px; font-size: 10px; color: #c9a8ff99; pointer-events: none; }
-.xy-dot { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #ffffffcc; box-shadow: 0 0 18px #c9a8ff; pointer-events: none; }
+.xy-area .xl { position: absolute; bottom: 4px; font-size: 13px; color: #c9a8ff99; transform: translateX(-50%); pointer-events: none; }
+.xy-area .yl { position: absolute; left: 6px; font-size: 13px; color: #c9a8ff99; pointer-events: none; }
+.xy-dot { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #ffffffcc; box-shadow: 0 0 18px #c9a8ff; pointer-events: none; }
 .xy-dot[hidden] { display: none; }
 
 /* ---------- etapa 9: Escuela ---------- */

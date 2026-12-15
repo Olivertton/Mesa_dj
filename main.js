@@ -340,7 +340,7 @@
   var BEAT_LOOPS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];                 // pulsos
   var PAD_MODES = ['hotcue', 'fx', 'beatjump', 'sampler'];          // el modo BEAT LOOP es BEAT JUMP con SHIFT
   var padMode = ['hotcue', 'hotcue'], padShown = [[], []];
-  var OUT_MODES = ['MASTER', 'AURIC.', 'SPLIT'];
+  var OUT_MODES = ['SALA', 'AURIC.', 'SPLIT'];
   var OUT_HINT = ['solo la sala (master)', 'mezcla preescucha ↔ sala con MIX', ''];
   function splitHint() { return mixState.hp.swap ? 'oreja izq. = SALA · der. = PREESCUCHA (CUE)' : 'oreja izq. = PREESCUCHA (CUE) · der. = SALA'; }
 

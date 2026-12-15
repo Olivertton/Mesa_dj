@@ -18,7 +18,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
   - Sonando, CUE vuelve al punto cue y pausa.
   - En pausa y fuera del cue, CUE fija ahí el punto cue.
   - En pausa sobre el cue, mantener CUE suena mientras lo pulsas; al soltar vuelve. Si pulsas PLAY sin soltar CUE, sigue sonando.
-- **Fader de tempo** (±8 % por defecto; **SHIFT + SYNC** cambia el rango: ±6, ±8, ±10, ±16 %): como en la mesa real, **arriba es más lento (–)** y **abajo más rápido (+)**. Doble toque = vuelve a 0.
+- **Fader de tempo** (±10 % por defecto; **SHIFT + SYNC** cambia el rango: ±6, ±10, ±16 %): como en la mesa real, **arriba es más lento (–)** y **abajo más rápido (+)**. Doble toque = vuelve a 0.
 - **Pantalla**: BPM de la pista, tempo, tiempo y tiempo restante. Arriba la vista general (toca o arrastra para saltar), debajo la onda con scroll con la rejilla de pulsos (líneas blancas), el punto cue (naranja) y el cabezal (rojo).
 - **½ / ×2**: corrige el BPM si el detector se queda con la mitad o el doble (pasa con tempos muy rápidos, p. ej. 170 se detecta como 85).
 - **Mezclador** (etapa 2):
@@ -164,6 +164,10 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - **Juegos de oído recalibrados**: ¿Quién va delante? sube la dificultad tras 2 aciertos y la baja tras 1 fallo, no baja de 15-25 ms y mide tu umbral (media), no el mejor acierto suelto; ¿Cuadrados o no? penaliza contestar siempre "descuadrados".
 - **Estrellas honestas**: solo cuentan las medidas reales; las lecciones sin medidas o con pasos saltados dan ★; la entrada en el 1 pide menos de ½ pulso.
 - **Logo** nuevo (jog + crossfader) en el icono y en la pantalla central.
+- **Vocabulario como en la mesa**: "CUE del deck" (punto de salida) y "🎧 CUE del canal" (auriculares) se distinguen en todas las ayudas y lecciones; la SALIDA se llama SALA / AURIC. / SPLIT.
+- **Más fiel a la FLX4**: rango de tempo ±6 / ±10 / ±16 % (±10 por defecto), sin zona muerta en el centro del fader; para soltar un bucle en las lecciones se usa 4 BEAT (EXIT).
+- **PAD XY grande**: ocupa la pantalla central y los knobs del mezclador; faders, CUE de canal y crossfader siguen libres.
+- **Lecciones nuevas** (16 en total): *Prepara tu propia pista* (nivel 1, con un tema tuyo: BPM, el 1, rejilla y hot cues) y *Entra por el break* (primera transición del nivel 3). *Cambio directo al drop* pasa al nivel 3. *Ganancia, EQ y filtro* empieza con el TRIM demasiado alto y mide cuánto tardas en corregirlo.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

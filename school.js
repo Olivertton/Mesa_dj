@@ -119,7 +119,7 @@
   var LEVELS = ['Nivel 1 · Fundamentos', 'Nivel 2 · Cuadrar a oído', 'Nivel 3 · Transiciones', 'Nivel 4 · Recursos creativos'];
   var LESSONS = [
     // ----- nivel 1 -----
-    { id: 'deck', level: 0, title: 'El deck por dentro', desc: 'PLAY, el punto CUE, la preescucha y los hot cues: lo que harás mil veces por sesión.',
+    { id: 'deck', level: 0, title: 'El deck por dentro', desc: 'PLAY, el CUE del deck (el punto de salida) y los hot cues: lo que harás mil veces por sesión.',
       steps: [Q.load1, Q.play1only,
         { t: 'Pausa con PLAY y fija un punto cue: con la pista parada en otro sitio, pulsa CUE (el botón se ilumina).',
           setup: function (s) { s.cue0 = A.decks[0].cuePoint; },
@@ -186,9 +186,30 @@
       ],
       // los hot cues correctos se recolocan al terminar (o al salir) para que la pista siga bien marcada
       cleanup: function (s) { var d = A.decks[0]; if (s.truth) { d.hotcues[3] = s.truth[0]; d.hotcues[4] = s.truth[1]; } } },
+    { id: 'ownprep', level: 0, title: 'Prepara tu propia pista', desc: 'Con un tema TUYO: comprobar el BPM, marcar el 1 y poner hot cues en la intro, el break y la vuelta. Lo que harás con cada tema antes de pincharlo.',
+      steps: [
+        { t: 'Carga en el deck 1 un tema TUYO (no de la Escuela): MENÚ → BIBLIOTECA → Importar, y luego "Al deck 1".',
+          ok: function () { var d = A.decks[0]; return d.buffer && d.bpm && d.libId != null && !isGen(d); },
+          hl: function () { return [R().menuBtn.btn]; } },
+        { t: 'Mira el BPM: el hard techno anda por 140-160. Si ves la mitad (~75) o el doble (~300), corrígelo con ½ o ×2.',
+          ok: function () { var b = A.decks[0].bpm; return b >= 130 && b <= 175; },
+          hl: function () { return [document.querySelector('.dscreen.d1 .half'), document.querySelector('.dscreen.d1 .dbl')]; } },
+        { t: 'Busca el PRIMER BOMBO de la intro (no el primer sonido: a veces hay un ruido antes). Dale PLAY, páralo cerca, afina con el jog y pulsa el botón rojo 1.',
+          setup: function (s) { s.db0 = A.decks[0].downbeat; },
+          ok: function (s) { var d = A.decks[0]; return d.downbeat != null && d.downbeat !== s.db0; },
+          hl: function () { return [document.querySelector('.dscreen.d1 .one'), R().decks[0].jog]; } },
+        { t: 'Comprueba la rejilla: dale PLAY y mira la vista central. Las rayas de compás tienen que caer en los bombos, y el contador debe pasar a 1/16 cuando la música cambia. Si es así, pulsa "Se ve bien".',
+          tap: 'Se ve bien', onTap: function () { return true; },
+          hl: function () { return [R().dual]; } },
+        { t: 'Guarda 3 hot cues (modo HOT CUE): pad 1 en tu "1" de la intro, pad 4 donde empieza el break y pad 5 donde vuelve el bombo.',
+          ok: function () { var h = A.decks[0].hotcues; return h[0] !== null && h[3] !== null && h[4] !== null; },
+          hl: function () { return [R().decks[0].pads[0].el, R().decks[0].pads[3].el, R().decks[0].pads[4].el]; } }
+      ] },
     { id: 'eq', level: 0, title: 'Ganancia, EQ y filtro', desc: 'Ajusta el volumen de entrada con TRIM y escucha qué quita cada banda de la EQ y el filtro CFX.',
       steps: [Q.load1, Q.play1only,
-        { t: 'Ajusta el TRIM del canal 1 para que el vúmetro llegue al naranja sin tocar el rojo (mantenlo así 3 segundos).',
+        { t: 'El TRIM del canal 1 viene demasiado alto (el vúmetro toca el rojo). Bájalo hasta que los golpes lleguen al naranja sin tocar el rojo (mantenlo así 3 segundos).',
+          setup: function (s) { A.mixState.trim[0] = 0.9; R().ctrl.trim[0].set(0.9); if (A.audio.mixer) A.audio.mixer.apply(A.mixState); s.trimT0 = performance.now(); },
+          done: function (s) { s.trimSec = (performance.now() - s.trimT0) / 1000 - 3; },
           ok: function (s) {                     // los golpes llegan al naranja y nada toca el rojo durante 3 s
             var v = A.vu(0), now = performance.now();
             if (!s.redT) s.redT = now;
@@ -198,7 +219,7 @@
           },
           hl: function () { return [document.querySelectorAll('.chan.c1 .knob')[0]]; },
           live: function () { var v = A.vu(0); return 'Vúmetro: ' + ['vacío', 'bajo', 'bajo', 'medio', 'bien', 'bien (naranja)', '¡ROJO! baja el TRIM'][Math.max(0, v)]; } },
-        { t: 'Baja LOW del canal 1 al mínimo: el bombo y el bajo desaparecen. Así se prepara el deck que entra.',
+        { t: 'Baja LOW del canal 1 al mínimo: el bombo y el bajo casi desaparecen (queda el "clic" del bombo: la EQ quita unos 26 dB, no todo). Así se prepara el deck que entra.',
           ok: function () { return A.mixState.eq[0].low < 0.08; }, hl: function () { return [R().eqKnobs[0].low]; } },
         { t: 'Devuelve LOW al centro (doble toque en el knob lo centra).',
           ok: function () { return Math.abs(A.mixState.eq[0].low - 0.5) < 0.02; }, hl: function () { return [R().eqKnobs[0].low]; } },
@@ -258,7 +279,7 @@
       ] },
 
     // ----- nivel 3 -----
-    null, null, null,   // (se rellenan abajo con las tres transiciones)
+    null, null, null, null,   // (se rellenan abajo con las transiciones)
 
     // ----- nivel 4 -----
     { id: 'loopext', level: 3, title: 'Alarga con un bucle', desc: 'El tema que suena se acaba y aún no has entrado: un bucle de 8 pulsos te da tiempo, y lo sueltas al cruzar.',
@@ -277,11 +298,11 @@
         { t: 'Sube el fader del deck 2 y cruza los graves (LOW 1 abajo, LOW 2 al centro).',
           ok: function () { var m = A.mixState; return m.chan[1] > 0.85 && m.eq[0].low < 0.12 && m.eq[1].low > 0.4; },
           hl: function () { return [R().chanFaders[1], R().eqKnobs[0].low, R().eqKnobs[1].low]; } },
-        { t: 'Suelta el bucle del deck 1 (OUT) y baja su fader.',
+        { t: 'Suelta el bucle del deck 1 con 4 BEAT (en la FLX4 ese botón es 4 BEAT/EXIT) y baja su fader.',
           ok: function () { return !A.decks[0].loopActive && (A.mixState.chan[0] < 0.08 || !A.decks[0].playing); },
-          hl: function () { return [R().decks[0].bOut.btn, R().chanFaders[0]]; } }
+          hl: function () { return [R().decks[0].bLoop4.btn, R().chanFaders[0]]; } }
       ] },
-    { id: 'dropswap', level: 3, title: 'Cambio directo al drop', desc: 'Muy de hard techno: el tema nuevo entra de golpe ya en su parte fuerte, justo en el 1 de la frase, y el viejo se corta.',
+    { id: 'dropswap', level: 2, title: 'Cambio directo al drop', desc: 'Muy de hard techno: el tema nuevo entra de golpe ya en su parte fuerte, justo en el 1 de la frase, y el viejo se corta.',
       watch: function (s) {
         if (s.entry == null && A.decks[1].playing) { s.entry = offPhrase(A.decks[0]); s.t2 = performance.now(); }
         if (s.cut == null && s.entry != null && A.mixState.chan[0] < 0.1) s.cut = offPhrase(A.decks[0]);
@@ -313,6 +334,27 @@
   ];
 
   var TRANSITIONS = [
+    { id: 'breakin', title: 'Entra por el break', desc: 'La transición más fácil: el tema que suena entra en su break (sin bombo) y en ese hueco lanzas el nuevo. No hay bombos que choquen.',
+      steps: [P.load, P.one, P.out, P.tempo,
+        { t: 'Deck 1: lo he colocado 8 compases antes de su break. Fader 1 arriba y PLAY.',
+          setup: function (s) {
+            var d = A.decks[0], hb = d.hotcues[3];
+            s.brk = hb; s.ret = d.hotcues[4];
+            if (hb !== null && !d.playing) { var p = Math.max(0, hb - 32 * 60 / d.bpm); d.seek(p); d.cuePoint = p; }
+          },
+          ok: function () { return A.decks[0].playing && A.mixState.chan[0] > 0.85; },
+          hl: function () { return [R().decks[0].play.btn, R().chanFaders[0]]; } },
+        P.cue2,
+        { t: 'Deck 2 listo para entrar entero: fader 2 arriba y su LOW al centro (en el break del deck 1 no hay bombo con el que chocar).',
+          ok: function () { var m = A.mixState; return m.chan[1] > 0.85 && m.eq[1].low > 0.4 && !A.decks[1].playing; },
+          hl: function () { return [R().chanFaders[1], R().eqKnobs[1].low]; } },
+        { t: 'Escucha el deck 1: cuando DESAPAREZCA su bombo (empieza el break, el contador pasa a 1/16), pulsa PLAY del deck 2.',
+          ok: function () { return A.decks[1].playing; }, hl: function () { return [R().decks[1].play.btn]; },
+          done: function (s) { var d = A.decks[0]; s.entry = offPhrase(d); if (s.brk != null) s.brkIn = (d.position() - s.brk) / (60 / d.bpm); } },
+        { t: 'Ahora manda el deck 2. Baja el fader 1 durante el break, antes de que vuelva el bombo del deck 1 (mejor en el 1 de una frase).',
+          ok: function () { return A.mixState.chan[0] < 0.08 || !A.decks[0].playing; }, hl: function () { return [R().chanFaders[0]]; },
+          done: function (s) { var d = A.decks[0]; s.outOk = s.ret == null || d.position() < s.ret + 0.3; } }
+      ] },
     { id: 'blend', title: 'Mezcla larga', desc: 'La transición básica del techno: entras con los graves quitados, subes el fader durante unos compases y cruzas los graves en un 1 de frase.',
       steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
         { t: 'Sube el fader del deck 2 poco a poco, en unos 8 compases. Escucha que los bombos vayan juntos (si se separan, corrige con el anillo del jog).',
@@ -327,9 +369,9 @@
           hl: function () { return [R().chanFaders[0]]; },
           done: function (s) { s.mixBars = (performance.now() - s.t2) / 1000 / (240 / A.decks[1].currentBpm()); } }
       ] },
-    { id: 'swap', title: 'Cruce de graves', desc: 'El incoming entra entero salvo el bajo; en el 1 de la siguiente frase cambias los graves de golpe, en un solo pulso.',
+    { id: 'swap', title: 'Cruce de graves', desc: 'El tema que entra suena entero salvo el bajo; en el 1 de la siguiente frase cambias los graves de golpe, en un solo pulso.',
       steps: [P.load, P.one, P.out, P.play1, P.prep2low, P.tempo, P.cue2, START2,
-        { t: 'Sube del todo el fader del deck 2 (con su LOW abajo los bombos no chocan).',
+        { t: 'Sube del todo el fader del deck 2 (con su LOW abajo los graves no chocan; si oyes un "clic" doble, es que no están bien cuadrados).',
           ok: function () { return A.mixState.chan[1] > 0.85; }, hl: function () { return [R().chanFaders[1]]; } },
         { t: 'Espera al siguiente 1 de frase y cruza los graves de golpe: LOW del deck 1 abajo y LOW del deck 2 al centro, a la vez.',
           ok: function () { var e = A.mixState.eq; return e[0].low < 0.12 && e[1].low > 0.4; },
@@ -487,14 +529,19 @@
 
   // ---------- explicación antes de cada lección (la primera vez, y luego con el botón ?) ----------
   var INTRO = {
+    breakin: ['En el break de un tema el bombo desaparece. Ese hueco es el mejor sitio para meter el tema nuevo: su bombo llena el silencio y no hay dos bombos que cuadrar.',
+      'Tienes 16 compases (el break de las pistas de la Escuela) para bajar el tema viejo antes de que vuelva su bombo. Es la primera transición que conviene dominar.'],
+    ownprep: ['Con tus temas la app no sabe dónde está el 1 de la frase: lo pones tú. Es lo mismo que harás en rekordbox con cada tema antes de una sesión.',
+      'El 1 es el primer bombo de la intro. Si el BPM sale a la mitad o al doble (pasa con tempos rápidos), corrígelo con ½ / ×2. Luego marca con hot cues dónde entrar, el break y la vuelta.'],
     deck: ['Un deck es un reproductor: cada lado de la mesa tiene uno. Con PLAY/PAUSE arrancas y paras la pista.',
-      'El botón CUE marca el punto de salida: la pista se queda preparada ahí. Con la pista parada, mantener CUE la hace sonar mientras lo pulsas, para comprobar que el punto es el bueno (preescuchar), y al soltar vuelve a ese punto.',
+      'El botón CUE marca el punto de salida: la pista se queda preparada ahí. Con la pista parada, mantener CUE la hace sonar mientras lo pulsas, para comprobar que el punto es el bueno, y al soltar vuelve a ese punto. Ojo: este es el CUE del DECK; el 🎧 CUE de cada canal, en el mezclador, es otra cosa (auriculares) y lo verás en la lección siguiente.',
       'Los HOT CUES son marcadores de colores en los pads: guardas puntos importantes (el inicio, el break, el drop) y saltas a ellos al instante.'],
-    phones: ['En una sesión hay dos "lugares" de sonido: la SALA (el master, lo que oye la gente) y tus AURICULARES, donde preparas la siguiente pista sin que nadie la oiga. Eso es preescuchar, y se hace con el botón CUE de cada canal.',
+    phones: ['Primero, dos botones que se llaman igual y no tienen nada que ver: el CUE del DECK (junto a PLAY) marca el punto donde arranca la pista; el 🎧 CUE del CANAL (en el mezclador, encima de cada fader) manda ese canal a tus auriculares. En esta lección hablamos del segundo.',
+      'En una sesión hay dos "lugares" de sonido: la SALA (el master, lo que oye la gente) y tus AURICULARES, donde preparas la siguiente pista sin que nadie la oiga. Eso es preescuchar, y se hace con el botón CUE de cada canal.',
       'La mesa real tiene una salida para los altavoces y otra para los auriculares. La tablet solo tiene una, así que la app lo simula con la SALIDA: en SPLIT una oreja es la preescucha y la otra la sala (puedes invertirlo en el MENÚ); en AURIC. mezclas las dos con el knob MIX.',
       'Ojo: no es "deck 1 a la izquierda y deck 2 a la derecha". Cualquier deck puede sonar en cualquier oreja: depende de si su CUE está encendido (preescucha) y de si su fader está subido (sala).'],
     phrase: ['El techno se construye en bloques que se repiten, y contarlos es la base de mezclar:',
-      'PULSO (beat): cada golpe de bombo. COMPÁS: 4 pulsos (se cuenta 1, 2, 3, 4). FRASE: un grupo de compases; en techno casi siempre 16 (a veces 8 o 32). El "1" de la frase es su primer pulso.',
+      'PULSO (beat): cada golpe de bombo. COMPÁS: 4 pulsos (se cuenta 1, 2, 3, 4). FRASE: un grupo de compases; en techno suele ser de 8, 16 o 32 según el tema; aquí empezamos contando 16. El "1" de la frase es su primer pulso.',
       'Al empezar una frase suele cambiar algo: entra el bajo, se van los charles, llega el break… Por eso los cambios de una mezcla (entrar, cruzar graves, cortar) suenan naturales en el 1 de una frase y suenan a error a mitad.',
       'El contador naranja de cada deck te ayuda: "F2 · 5/16 · ●●○○ · faltan 12" significa frase 2, compás 5 de 16, segundo pulso del compás, y faltan 12 compases para la siguiente frase. El botón rojo 1 marca dónde empieza la primera frase.'],
     structure: ['Un tema de techno tiene partes, y cada una dura frases enteras: INTRO (casi solo bombo, para mezclar), CUERPO (entra el bajo, todo suena), BREAK (sin bombo: crea tensión), VUELTA o DROP (vuelve todo con fuerza) y OUTRO (otra vez casi solo bombo, para salir).',
@@ -513,7 +560,7 @@
       'Lanzar en el 1: mira el contador del deck 1 y cuenta los últimos compases (13, 14, 15, 16…) para pulsar PLAY justo cuando empieza la frase.'],
     blend: ['La mezcla larga es la transición básica del techno: los dos temas suenan juntos varios compases y el cambio casi no se nota.',
       'Pasos: entras con el tema nuevo con los graves quitados (LOW al mínimo) y el fader abajo; lo subes poco a poco; en el 1 de una frase cruzas los graves (LOW del viejo abajo, LOW del nuevo arriba); y sacas el viejo.',
-      'Nunca dejes los dos LOW arriba a la vez: dos bombos y dos bajos juntos emborronan la mezcla.'],
+      'Evita que los dos LOW sigan arriba más de uno o dos compases: dos bombos y dos bajos juntos emborronan la mezcla.'],
     swap: ['Igual que la mezcla larga, pero el cruce de graves se hace de golpe, en un solo movimiento y justo en el 1 de una frase: el bajo del tema nuevo entra con fuerza.',
       'Con dos dedos: uno en el LOW del deck 1 y otro en el del deck 2, y los mueves a la vez.'],
     echo: ['Una transición rápida: el tema que sale se va con un eco y el nuevo entra de golpe en el 1.',
@@ -528,6 +575,10 @@
 
   // ---------- qué has practicado y para qué te sirve (se muestra al terminar cada lección) ----------
   var INFO = {
+    breakin: { did: ['Esperar el break del tema que suena', 'Lanzar el nuevo justo cuando desaparece el bombo', 'Sacar el viejo antes de que vuelva'],
+      why: 'Es la transición más segura en hard techno: no hay bombos que choquen y el cambio suena natural. En la FLX4 es igual: hot cue en el break, PLAY en el 1 y fuera el fader.' },
+    ownprep: { did: ['Comprobar y corregir el BPM', 'Marcar el 1 en el primer bombo', 'Revisar la rejilla', 'Hot cues de intro, break y vuelta'],
+      why: 'Una pista bien preparada es media mezcla: SYNC, el contador de frases y los hot cues dependen de que el BPM y el 1 estén bien. rekordbox guarda esto mismo con cada tema.' },
     deck: { did: ['Arrancar y parar con PLAY', 'Fijar un punto CUE con la pista parada', 'Preescuchar manteniendo CUE', 'Guardar un hot cue y saltar a él sonando'],
       why: 'Es lo que harás antes de cada mezcla: dejar la siguiente pista parada en el punto exacto (el 1 de su frase) para lanzarla a tiempo. Los hot cues te llevan al instante al drop o al break. En la FLX4 están en los mismos botones y pads (modo HOT CUE), y rekordbox los guarda con cada pista.' },
     phrase: { did: ['Seguir el contador de frases (16 compases de 4 pulsos)', 'Anticipar el 1 de cada frase', 'Encontrarlo solo de oído, sin mirar'],
@@ -656,6 +707,9 @@
     if (s.cut != null) r(Math.abs(s.cut) <= 1, 'Corte del deck 1 en el 1', beatsTxt(s.cut), 'Baja el fader justo cuando pulsas PLAY: las dos manos a la vez, en el 1.', 'a menos de 1 pulso del 1');
     if (s.loopBar != null) r(Math.min(s.loopBar, 4 - s.loopBar) < 0.25, 'Bucle en el 1 del compás', Math.min(s.loopBar, 4 - s.loopBar) < 0.25 ? 'sí' : 'desplazado ' + s.loopBar.toFixed(1) + ' pulsos', 'Lanza el bucle en el primer pulso del compás para que no se note el corte.', 'en el 1 del compás');
     if (s.sweepBars != null) r(s.sweepBars >= 4, 'Barrido del filtro', s.sweepBars.toFixed(1) + ' compases', 'Un barrido lento (8 compases o más) suena intencionado; rápido parece un error.', '4 compases o más');
+    if (s.trimSec != null) r(s.trimSec < 15, 'TRIM bien puesto', s.trimSec.toFixed(0) + ' s', 'Mira el vúmetro mientras giras: los golpes en naranja, nunca en rojo.', 'en menos de 15 s');
+    if (s.brkIn != null) r(Math.abs(s.brkIn) <= 1, 'Entrada al empezar el break', beatsTxt(s.brkIn), 'Lanza el deck 2 justo cuando desaparece el bombo del deck 1 (contador en 1/16).', 'a menos de 1 pulso');
+    if (s.outOk != null) r(s.outOk, 'Deck 1 fuera antes de que vuelva su bombo', s.outOk ? 'sí' : 'no: volvió su bombo', 'Baja el fader 1 durante el break: cuando vuelva su bombo ya no debe sonar.', 'antes de la vuelta');
     if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '', '', true);   // solo informativa
     // Las estrellas salen de las medidas reales. Sin medidas, o si saltaste pasos, la lección cuenta como ★ (completada).
     var scored = rows.filter(function (x) { return !x[5]; }), skipped = s.skipped || 0;

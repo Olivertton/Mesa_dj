@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
 
-  var TEMPO_RANGE = 0.08; // el fader de tempo llega a ±8 %
+  var TEMPO_RANGE = 0.10; // el fader de tempo llega a ±10 % (como en Pioneer)
 
   function Deck(id) {
     this.id = id;
@@ -41,7 +41,7 @@
   }
 
   Deck.TEMPO_RANGE = TEMPO_RANGE;
-  Deck.RANGES = [0.06, 0.08, 0.10, 0.16]; // rangos del fader de tempo
+  Deck.RANGES = [0.06, 0.10, 0.16]; // como la FLX4 con rekordbox (sin WIDE) // rangos del fader de tempo
   Deck.HOT_COLORS = ['#ff4b4b', '#ff9a1f', '#ffd23d', '#35d07f', '#2fd0d0', '#3da9ff', '#a06bff', '#ff4fa3'];
 
   Deck.prototype.init = function (ctx, destination) {
@@ -216,7 +216,7 @@
 
   /* ---------- etapa 4: jog, SYNC y bucles ---------- */
 
-  // Rango del fader de tempo (±6, ±8, ±10, ±16 %).
+  // Rango del fader de tempo (±6, ±10, ±16 %).
   Deck.prototype.setRange = function (r) {
     this.tempoRange = r;
     this.setTempo(this.tempo); // recorta el tempo si ya no cabe

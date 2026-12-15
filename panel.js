@@ -106,7 +106,7 @@
 
     var tempoCol = el('div', 'tempocol');
     d.tempo = UI.fader({
-      orient: 'v', min: -tempoRange(), max: tempoRange(), def: 0, topIsMin: true, snap: 0.003, cls: 'tempo', help: 'tempo', fmt: F.tempo,
+      orient: 'v', min: -tempoRange(), max: tempoRange(), def: 0, topIsMin: true, snap: 0.0005, cls: 'tempo', help: 'tempo', fmt: F.tempo,
       onChange: function (v) { if (refs.onTempo) refs.onTempo(n - 1, v); }
     });
     tempoCol.appendChild(el('span', 'tmark', '–'));
@@ -277,7 +277,7 @@
     mid.innerHTML = '<div class="mtop"><span class="brand" aria-label="logo"></span><span class="status">audio sin iniciar</span>' +
                     '<span class="fxinfo">BEAT FX · ECHO · 1</span></div><div class="dualwrap"><canvas class="dual" data-help="dual"></canvas></div>';
     var srow = el('div', 'srow');
-    refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
+    refs.outBtn = UI.button({ label: 'SALIDA: SALA', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
     refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
     srow.appendChild(refs.outBtn.el); srow.appendChild(refs.menuBtn.el);
     mid.appendChild(srow);
