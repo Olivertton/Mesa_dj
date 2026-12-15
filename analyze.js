@@ -5,8 +5,8 @@
 (function (root) {
   'use strict';
 
-  var HOP = 256; // muestras por fotograma de análisis (~5.8 ms a 44.1 kHz)
-  var MIN_BPM = 75, MAX_BPM = 175;
+  var HOP = 256; // muestras por fotograma de análisis (~5.8 ms); se escala con la frecuencia de muestreo en analyzeBpm
+  var MIN_BPM = 110, MAX_BPM = 180;   // rango de techno / hard techno: evita confundir 151 con 75 (mitad) o 165 con 110 (⅔)
   var MAX_SECONDS = 180; // se analiza como máximo este tramo (centrado en la pista)
 
   function mean(a) {
@@ -58,7 +58,7 @@
     var ml = mean(fl) + 1e-9, mf = mean(ff) + 1e-9;
     var o = new Float32Array(frames);
     for (var i = 0; i < frames; i++) o[i] = fl[i] / ml + 0.5 * ff[i] / mf;
-    return { o: o, energy: mean(e.full), fl: fl, fh: flux(e.hi), el: e.low };
+    return { o: o, energy: mean(e.full), fl: fl, fh: flux(e.hi), el: e.low, ef: e.full };
   }
 
   // Quita la media local (ventana ~0.5 s) para que la autocorrelación no vea "DC".
@@ -93,8 +93,8 @@
     }
     var best = 0, bestScore = -Infinity;
     for (i = 0; i < cands.length; i++) {
-      var oct = Math.log(cands[i][0] / 115) / Math.LN2;
-      var prior = Math.exp(-0.5 * oct * oct / 0.49); // preferencia suave por ~115 BPM
+      var oct = Math.log(cands[i][0] / 150) / Math.LN2;
+      var prior = Math.exp(-0.5 * oct * oct / 0.49); // preferencia suave por ~150 BPM
       var v = (cands[i][1] - minS) * prior;
       if (v > bestScore) { bestScore = v; best = cands[i][0]; }
     }
@@ -212,12 +212,14 @@
     }
     // El ataque más marcado de los graves puede ser el bajo a contratiempo: se elige entre ese y el
     // contratiempo siguiente (medio pulso después) el que tiene más energía grave justo después, que es el bombo.
-    var eF = foldOnto(of.el, P, steps), span = Math.max(2, Math.round(0.06 * (sr / HOP) / P * n));
+    // ¿Bombo o bajo a contratiempo? En techno el bombo es lo que más energía tiene de todo el tema: se compara la
+    // energía total justo después de cada candidato (y su contratiempo) y gana la mayor.
+    var eF = foldOnto(of.ef, P, steps), span = Math.max(2, Math.round(0.08 * (sr / HOP) / P * n));
     function eAfter(c) { var t = 0; for (var q = 0; q <= span; q++) t += eF[(c + q) % n]; return t; }
     var alt = (bi + Math.round(n / 2)) % n;
     if (eAfter(alt) > eAfter(bi)) bi = alt;
     var phi = (bi + 0.5) / n * P;
-    var hiF = foldOnto(of.fh, P, steps), lead = Math.round(0.11 * (sr / HOP) / P * n);  // ~110 ms antes
+    var hiF = foldOnto(of.fh, P, steps), lead = Math.round(0.07 * (sr / HOP) / P * n);  // hasta ~70 ms antes
     var best = -1, bv = -Infinity, sum = 0, cnt = 0;
     for (var d = -lead; d <= Math.round(0.01 * n); d++) {
       var j = (bi + d + n * 4) % n, v2 = hiF[(j + n - 1) % n] + 2 * hiF[j] + hiF[(j + 1) % n];
@@ -231,6 +233,7 @@
   /* channels: array de Float32Array (1 o 2 canales); sr: frecuencia de muestreo.
    * Devuelve { bpm, firstBeat (s), period (s), confidence } o null si no hay pulso claro. */
   function analyzeBpm(channels, sr) {
+    HOP = Math.round(256 * sr / 44100);   // mismos ~5,8 ms por fotograma a 44,1 y 48 kHz: el resultado no depende del aparato
     var total = Math.floor(channels[0].length / HOP);
     var maxFrames = Math.floor(MAX_SECONDS * sr / HOP);
     var frames = Math.min(total, maxFrames);
@@ -271,7 +274,7 @@
   }
 
   // VERSION sube cuando cambia el algoritmo: las pistas de la biblioteca con una versión anterior se recalculan al cargarlas.
-  var api = { analyzeBpm: analyzeBpm, VERSION: 2 };
+  var api = { analyzeBpm: analyzeBpm, VERSION: 3 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Analyze = api;
 })(typeof window !== 'undefined' ? window : globalThis);

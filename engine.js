@@ -300,6 +300,7 @@
   Deck.prototype.loopInPress = function () {
     if (!this.buffer) return;
     this.loopStart = this.beatSnap(this.position());
+    if (!this.loopActive) this.loopEnd = null;   // bucle nuevo: se olvida la salida del anterior
     if (this.loopEnd !== null && this.loopEnd <= this.loopStart + 0.02) { this.loopEnd = null; this.exitLoop(); }
     else if (this.loopActive) this._applyLoop();
   };

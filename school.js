@@ -851,7 +851,7 @@
         var hc = g.cues.concat([null, null]);
         var meta = {
           title: name, artist: 'Escuela Mesa DJ', genre: 'Hard techno', tags: ['escuela'], rating: 0,
-          bpm: g.bpm, firstBeat: 0, downbeat: 0, hotcues: hc, duration: g.data.length / g.sampleRate,
+          bpm: g.bpm, firstBeat: 0, downbeat: 0, hotcues: hc, duration: g.data.length / g.sampleRate, av: 'gen',   // rejilla exacta: no se recalcula
           added: Date.now() + k, fileName: 'escuela-' + seed + '.wav', size: blob.size, hasAudio: true
         };
         root.Library.add(meta, blob, { peaks: wf.peaks, perSec: wf.perSec, bands: wf.bands }).then(function (id) {

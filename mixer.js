@@ -89,10 +89,10 @@
     this.master = ctx.createGain();
     // limitador: evita que la suma de dos decks distorsione de golpe (y protege los oídos)
     this.limiter = ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -2;
+    this.limiter.threshold.value = -6;   // con -2 dB y dos temas masterizados fuertes se colaban picos y la salida recortaba
     this.limiter.knee.value = 0;
     this.limiter.ratio.value = 20;
-    this.limiter.attack.value = 0.002;
+    this.limiter.attack.value = 0.001;
     this.limiter.release.value = 0.08;
     // salida: master y bus de CUE llegan a outSum por distintos caminos según el modo (ver outGains) → limitador → altavoz
     this.outSum = ctx.createGain();
@@ -107,8 +107,18 @@
     this.cueBus.connect(this.splitCue); this.splitCue.connect(this.merger, 0, 0);   // izquierda = CUE
     this.master.connect(this.splitMst); this.splitMst.connect(this.merger, 0, 1);   // derecha = MASTER
     this.merger.connect(this.outSum);
+    // red de seguridad tras el limitador: recorte suave (tanh), así nunca llega al altavoz una distorsión dura
+    this.softClip = ctx.createWaveShaper();
+    var curve = new Float32Array(2049);   // lineal hasta 0,8; por encima se curva suavemente hacia 1
+    for (var ci = 0; ci < curve.length; ci++) {
+      var u = ci / 1024 - 1, a = Math.abs(u);
+      curve[ci] = a <= 0.8 ? u : (u < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2));
+    }
+    this.softClip.curve = curve;
+    this.softClip.oversample = '4x';
     this.outSum.connect(this.limiter);
-    this.limiter.connect(ctx.destination);
+    this.limiter.connect(this.softClip);
+    this.softClip.connect(ctx.destination);
     this.hp = { mode: 0, mix: 0.5, level: 0.5, masterCue: false, cue: [false, false] };
     this.eqv = [{ low: 0.5, mid: 0.5, hi: 0.5 }, { low: 0.5, mid: 0.5, hi: 0.5 }];
     this.smartLow = [0, 0];      // recorte extra de graves del SMART FADER (dB)

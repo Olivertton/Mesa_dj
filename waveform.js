@@ -40,10 +40,15 @@
     return '1/' + Math.round(1 / b);
   }
 
+  // El tamaño del lienzo se lee solo al cambiar de tamaño la ventana: leerlo cada fotograma obliga al navegador
+  // a recalcular la maquetación entera (es lo que más frenaba en tablet).
+  var sizeGen = 0;
+  if (typeof window !== 'undefined') window.addEventListener('resize', function () { sizeGen++; });
   function fit(canvas) {
     var dpr = window.devicePixelRatio || 1;
-    var w = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    var h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas._sg !== sizeGen || !canvas._cw) { canvas._sg = sizeGen; canvas._cw = canvas.clientWidth; canvas._ch = canvas.clientHeight; }
+    var w = Math.max(1, Math.round(canvas._cw * dpr));
+    var h = Math.max(1, Math.round(canvas._ch * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     return { w: w, h: h, dpr: dpr };
   }
@@ -109,6 +114,36 @@
     }
   }
 
+
+  /* La onda de desplazamiento se dibuja UNA vez en trozos (tiles) a escala fija y cada fotograma solo se copian
+   * los 1-2 trozos visibles. Antes se recalculaba y pintaba columna a columna dos veces por fotograma, y en tablet
+   * eso frenaba la pantalla y robaba tiempo al audio. */
+  var TILE = 1024;
+  function tileSet(deck, color, w, h) {
+    var c = deck._tiles, pps = w / VIEW_SECONDS;
+    if (c && c.peaks === deck.peaks && c.bands === deck.bands && c.w === w && c.h === h) return c;
+    c = deck._tiles = { peaks: deck.peaks, bands: deck.bands, w: w, h: h, pps: pps, map: {}, order: [] };
+    return c;
+  }
+  function tile(c, deck, color, i) {
+    var t = c.map[i];
+    if (t) return t;
+    t = document.createElement('canvas'); t.width = TILE; t.height = c.h;
+    bars(t.getContext('2d'), deck, color, i * TILE / c.pps, 1 / c.pps, TILE, c.h, 0.92);
+    c.map[i] = t; c.order.push(i);
+    if (c.order.length > 6) delete c.map[c.order.shift()];   // solo se guardan los trozos cercanos
+    return t;
+  }
+  function drawTiles(ctx, deck, color, t0, span, w, h) {
+    var c = tileSet(deck, color, w, h), k = w / (span * c.pps);   // k: escala por el tempo
+    var x0 = t0 * c.pps, first = Math.floor(x0 / TILE), last = Math.floor((x0 + span * c.pps) / TILE);
+    for (var i = Math.max(0, first); i <= last; i++) {
+      if (i * TILE / c.pps > deck.duration) break;
+      ctx.drawImage(tile(c, deck, color, i), (i * TILE - x0) * k, 0, TILE * k + 0.5, h);
+    }
+    if (last + 1 <= deck.duration * c.pps / TILE) tile(c, deck, color, last + 1);   // prepara el siguiente con tiempo
+  }
+
   // La vista general se dibuja una vez en un lienzo aparte y luego solo se copia (más las marcas).
   function overviewCache(canvas, deck, color, w, h) {
     var c = canvas._wf;
@@ -122,10 +157,14 @@
 
   function drawOverview(canvas, deck, color) {
     var z = fit(canvas), ctx = canvas.getContext('2d'), w = z.w, h = z.h;
+    var dur = deck.duration, played = deck.buffer ? Math.floor(deck.position() / dur * w) : -1;
+    // solo se repinta si algo visible ha cambiado (el cabezal avanza ~1 píxel cada medio segundo)
+    var sig = [w, h, deck.peaks && deck.peaks.length, played, deck.loopStart, deck.loopEnd, deck.loopActive, deck.hotcues.join(), deck.downbeat,
+      (deck.memories || []).length, deck.cuePoint].join('|');
+    if (canvas._sig === sig) return;
+    canvas._sig = sig;
     ctx.clearRect(0, 0, w, h);
     if (!deck.buffer || !deck.peaks) return;
-    var dur = deck.duration;
-    var played = Math.floor(deck.position() / dur * w);
     ctx.drawImage(overviewCache(canvas, deck, color, w, h), 0, 0);
     ctx.fillStyle = 'rgba(12,13,17,0.6)';               // lo ya reproducido, atenuado
     ctx.fillRect(0, 0, played, h);
@@ -165,7 +204,7 @@
     var span = VIEW_SECONDS * (1 + deck.tempo); // segundos de pista visibles (escala con el tempo, no con el empujón del jog)
     var t0 = pos - span / 2, perPx = span / w;
 
-    bars(ctx, deck, color, t0, perPx, w, h, 0.92);
+    drawTiles(ctx, deck, color, t0, span, w, h);
 
     // bucle: zona sombreada (verde si está activo) y su longitud en pulsos
     if (deck.loopStart !== null) {

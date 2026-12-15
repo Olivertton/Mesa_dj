@@ -157,6 +157,9 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - Las pistas generadas salen a unos –4 dB de pico (vúmetro en naranja con el TRIM al centro). Son sintetizadas por la app: contundentes y con frases claras para practicar, pero no suenan a un tema producido en estudio.
 - El scratch reproduce hacia atrás de verdad, pero la respuesta depende de la pantalla táctil y de la latencia de audio de la tablet: no es igual que un plato físico.
 - **Análisis de BPM v2** (corrige que los pulsos se fueran separando con SYNC): tras el primer ajuste, el periodo se afina midiendo la coherencia del ataque con una "peineta" de pulsos sobre toda la pista (precisión ~0,01 %; antes se podía errar ~1 % en pistas reales). El pulso se coloca en el "clic" del bombo, no en el bajo a contratiempo. Las pistas de la biblioteca guardadas con el análisis antiguo se recalculan solas la primera vez que se cargan (se respeta ½ / ×2, el "1", hot cues y memorias).
+- **Análisis v3**: resultado idéntico a 44,1 y 48 kHz (en tablets Android solía salir la mitad, p. ej. 75 en vez de 151); rango 110-180 BPM; el bombo se distingue del bajo a contratiempo por su energía. Al recalcular, el "1" se recoloca en la rejilla nueva.
+- **Rendimiento**: la onda con scroll se dibuja una vez en trozos y luego solo se copia; la vista general solo se repinta si cambia. Unas 4 veces menos trabajo por fotograma.
+- **Salida**: limitador a −6 dB más recorte suave final (antes se colaban picos con dos temas fuertes). Audio en modo de latencia "balanced" (menos cortes en tablet).
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

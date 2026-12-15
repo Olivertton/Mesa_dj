@@ -20,7 +20,7 @@
     if (!audio.ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      audio.ctx = new AC({ latencyHint: 'interactive' });
+      audio.ctx = new AC({ latencyHint: 'balanced' });
       audio.mixer = new Mixer(audio.ctx);
       audio.mixer.apply(mixState);
       if (mixState.smartCfx) audio.mixer.setSmartCfx(mixState.smartCfx);
@@ -608,6 +608,10 @@
         [0.5, 2].forEach(function (f) { if (Math.abs(Math.log(a.bpm * f / meta.bpm)) < Math.abs(Math.log(nb / meta.bpm))) nb = a.bpm * f; });
       }
       patch.bpm = nb; patch.firstBeat = a.firstBeat;
+      if (meta.downbeat != null) {                                  // el "1" se recoloca en el pulso más cercano de la rejilla nueva
+        var per = 60 / nb;
+        patch.downbeat = Math.max(0, a.firstBeat + Math.round((meta.downbeat - a.firstBeat) / per) * per);
+      }
       if (meta.bpm && Math.abs(nb - meta.bpm) > 0.05) flash('BPM recalculado con más precisión: ' + meta.bpm.toFixed(2) + ' → ' + nb.toFixed(2));
     }
     Library.update(id, patch);
@@ -632,7 +636,7 @@
       Library.update(id, { lastUsed: Date.now() });
       return blob.arrayBuffer().then(function (ab) { return ctx.decodeAudioData(ab); }).then(function (buf) {
         if (!wave) wave = Waveform.computePeaks(buf);
-        if (meta.av !== Analyze.VERSION) meta = reanalyze(id, buf, meta);   // algoritmo de BPM más preciso: se recalcula una vez
+        if (meta.av !== Analyze.VERSION && meta.av !== 'gen') meta = reanalyze(id, buf, meta);   // algoritmo de BPM más preciso: se recalcula una vez
         deck.setTrack(meta.title, buf, wave.peaks, wave.perSec, meta.bpm ? { bpm: meta.bpm, firstBeat: meta.firstBeat } : null);
         deck.bands = wave.bands || null;
         deck.libId = id;
