@@ -42,11 +42,15 @@
 
   // El tamaño del lienzo se lee solo al cambiar de tamaño la ventana: leerlo cada fotograma obliga al navegador
   // a recalcular la maquetación entera (es lo que más frenaba en tablet).
-  var sizeGen = 0;
-  if (typeof window !== 'undefined') window.addEventListener('resize', function () { sizeGen++; });
   function fit(canvas) {
     var dpr = window.devicePixelRatio || 1;
-    if (canvas._sg !== sizeGen || !canvas._cw) { canvas._sg = sizeGen; canvas._cw = canvas.clientWidth; canvas._ch = canvas.clientHeight; }
+    if (!canvas._ro) {                       // el tamaño lo avisa el navegador (ResizeObserver): no se lee en cada fotograma
+      canvas._cw = canvas.clientWidth; canvas._ch = canvas.clientHeight;
+      if (typeof ResizeObserver !== 'undefined') {
+        canvas._ro = new ResizeObserver(function (es) { var r = es[es.length - 1].contentRect; canvas._cw = r.width; canvas._ch = r.height; });
+        canvas._ro.observe(canvas);
+      } else canvas._ro = true;
+    }
     var w = Math.max(1, Math.round(canvas._cw * dpr));
     var h = Math.max(1, Math.round(canvas._ch * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -119,10 +123,12 @@
    * los 1-2 trozos visibles. Antes se recalculaba y pintaba columna a columna dos veces por fotograma, y en tablet
    * eso frenaba la pantalla y robaba tiempo al audio. */
   var TILE = 1024;
-  function tileSet(deck, color, w, h) {
-    var c = deck._tiles, pps = w / VIEW_SECONDS;
-    if (c && c.peaks === deck.peaks && c.bands === deck.bands && c.w === w && c.h === h) return c;
-    c = deck._tiles = { peaks: deck.peaks, bands: deck.bands, w: w, h: h, pps: pps, map: {}, order: [] };
+  function tileSet(deck, color, w, h, view) {
+    view = view || VIEW_SECONDS;
+    var all = deck._tiles;
+    if (!all || all.peaks !== deck.peaks || all.bands !== deck.bands) all = deck._tiles = { peaks: deck.peaks, bands: deck.bands, by: {} };
+    var key = w + 'x' + h + '@' + view, c = all.by[key];   // una caché por tamaño de lienzo (el deck y la vista central)
+    if (!c) c = all.by[key] = { w: w, h: h, pps: w / view, map: {}, order: [] };
     return c;
   }
   function tile(c, deck, color, i) {
@@ -134,8 +140,9 @@
     if (c.order.length > 6) delete c.map[c.order.shift()];   // solo se guardan los trozos cercanos
     return t;
   }
-  function drawTiles(ctx, deck, color, t0, span, w, h) {
-    var c = tileSet(deck, color, w, h), k = w / (span * c.pps);   // k: escala por el tempo
+  function drawTiles(ctx, deck, color, t0, span, w, h, view) {
+    if (w < 1 || h < 1) return;
+    var c = tileSet(deck, color, w, h, view), k = w / (span * c.pps);   // k: escala por el tempo
     var x0 = t0 * c.pps, first = Math.floor(x0 / TILE), last = Math.floor((x0 + span * c.pps) / TILE);
     for (var i = Math.max(0, first); i <= last; i++) {
       if (i * TILE / c.pps > deck.duration) break;
@@ -220,25 +227,8 @@
       }
     }
 
-    // rejilla: pulsos finos; con el "1" marcado, el primer pulso de cada compás más marcado
-    if (deck.bpm) {
-      var period = 60 / deck.bpm, db = deck.downbeat;
-      var k0 = Math.ceil((t0 - deck.firstBeat) / period);
-      for (var k = k0; ; k++) {
-        var bt = deck.firstBeat + k * period;
-        if (bt > t0 + span) break;
-        if (bt < 0) continue;
-        var bx = Math.round((bt - t0) / perPx), barStart = false, phrase = false;
-        if (db != null) {
-          var kk = Math.round((bt - db) / period);
-          barStart = ((kk % 4) + 4) % 4 === 0; phrase = kk > 0 && kk % 64 === 0;   // frase = 16 compases
-        }
-        if (phrase) { ctx.fillStyle = 'rgba(255,59,59,0.85)'; ctx.fillRect(bx, 0, Math.max(2, z.dpr * 2), h); continue; }
-        ctx.fillStyle = barStart ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)';
-        ctx.fillRect(bx, 0, Math.max(1, z.dpr * (barStart ? 2 : 1)), barStart ? h : Math.round(h * 0.18));
-        if (barStart) ctx.fillRect(bx, h - Math.round(h * 0.18), Math.max(1, z.dpr), Math.round(h * 0.18));
-      }
-    }
+    // rejilla con número de compás
+    gridWithBars(ctx, deck, t0, perPx, w, 0, h, z.dpr, false);
     // el "1" de la frase
     if (deck.downbeat != null) {
       var dx = Math.round((deck.downbeat - t0) / perPx);
@@ -281,7 +271,78 @@
     ctx.fillRect(Math.round(w / 2) - 1, 0, Math.max(2, z.dpr * 2), h);
   }
 
-  var api = { computePeaks: computePeaks, drawOverview: drawOverview, drawScroll: drawScroll };
+
+  // Número de compás (1 = el compás del "1"; sin "1" marcado, se cuenta desde el primer pulso).
+  function barInfo(deck, bt) {
+    var period = 60 / deck.bpm, ref = deck.downbeat != null ? deck.downbeat : deck.firstBeat;
+    var kk = Math.round((bt - ref) / period);
+    return { kk: kk, bar: Math.floor(kk / 4) + 1, start: ((kk % 4) + 4) % 4 === 0, phrase: kk % 64 === 0 };
+  }
+
+  // Rejilla con números de compás grandes (estilo rekordbox / djay) dentro de una franja [y, y+h].
+  function gridWithBars(ctx, deck, t0, perPx, w, y, h, dpr, big) {
+    if (!deck.bpm) return;
+    var period = 60 / deck.bpm, span = w * perPx, k0 = Math.ceil((t0 - deck.firstBeat) / period);
+    ctx.font = '700 ' + Math.round((big ? 12 : 9) * dpr) + 'px system-ui, sans-serif';
+    for (var k = k0; ; k++) {
+      var bt = deck.firstBeat + k * period;
+      if (bt > t0 + span) break;
+      if (bt < 0) continue;
+      var bx = Math.round((bt - t0) / perPx), b = barInfo(deck, bt);
+      if (b.phrase && deck.downbeat != null) { ctx.fillStyle = 'rgba(255,59,59,0.9)'; ctx.fillRect(bx, y, Math.max(2, dpr * 2), h); }
+      else { ctx.fillStyle = b.start ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)'; ctx.fillRect(bx, y, Math.max(1, dpr * (b.start ? 1.5 : 1)), b.start ? h : Math.round(h * 0.2)); }
+      if (b.start && b.bar > 0) {
+        var lbl = String(b.bar), tw = ctx.measureText(lbl).width + 6 * dpr, th = Math.round((big ? 15 : 11) * dpr);
+        ctx.fillStyle = 'rgba(12,13,17,0.75)'; ctx.fillRect(bx + dpr, y, tw, th);
+        ctx.fillStyle = deck.downbeat != null ? '#fff' : '#9aa0ad';
+        ctx.fillText(lbl, bx + 4 * dpr, y + th - 3 * dpr);
+      }
+    }
+  }
+
+  /* Vista central: las dos ondas, una encima de otra, con el mismo cabezal y un medidor de fase (como rekordbox):
+   * se ve de un vistazo si los bombos caen juntos y en qué compás va cada tema. */
+  var DUAL_VIEW = 6;
+  function drawDual(canvas, decks, colors) {
+    var z = fit(canvas), ctx = canvas.getContext('2d'), w = z.w, h = z.h, dpr = z.dpr;
+    ctx.clearRect(0, 0, w, h);
+    var mh = Math.round(h * 0.18), wh = Math.floor((h - mh) / 2), ys = [0, wh + mh];
+    if (wh < 4 || w < 8) return;   // lienzo oculto o sin tamaño todavía
+    for (var i = 0; i < 2; i++) {
+      var d = decks[i], y = ys[i];
+      ctx.fillStyle = '#0c0d11'; ctx.fillRect(0, y, w, wh);
+      if (!d.buffer || !d.peaks) {
+        ctx.fillStyle = '#555b66'; ctx.font = '600 ' + Math.round(10 * dpr) + 'px system-ui, sans-serif';
+        ctx.fillText('Deck ' + (i + 1) + ' vacío', 8 * dpr, y + wh / 2 + 4 * dpr);
+        continue;
+      }
+      var span = DUAL_VIEW * (1 + d.tempo), t0 = d.position() - span / 2, perPx = span / w;
+      ctx.save(); ctx.translate(0, y);
+      drawTiles(ctx, d, colors[i], t0, span, w, wh, DUAL_VIEW);
+      ctx.restore();
+      gridWithBars(ctx, d, t0, perPx, w, y, wh, dpr, true);
+      ctx.fillStyle = colors[i]; ctx.globalAlpha = 0.09; ctx.fillRect(0, y, w, wh); ctx.globalAlpha = 1;   // fondo teñido del color del deck
+      ctx.fillRect(0, y, Math.round(4 * dpr), wh);
+      var rr = Math.round(9 * dpr), cx0 = Math.round(14 * dpr), cy0 = y + wh - rr - Math.round(3 * dpr);   // número del deck
+      ctx.beginPath(); ctx.arc(cx0, cy0, rr, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.font = '800 ' + Math.round(11 * dpr) + 'px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), cx0, cy0 + Math.round(4 * dpr)); ctx.textAlign = 'start';
+    }
+    // medidor de fase: 4 casillas por deck (pulso dentro del compás)
+    var cw = Math.round(w * 0.11), gap = Math.round(3 * dpr), total = cw * 4 + gap * 3, x0 = Math.round((w - total) / 2), rh = Math.floor((mh - gap * 3) / 2);
+    for (i = 0; i < 2; i++) {
+      var dk = decks[i], beat = -1;
+      if (dk.buffer && dk.bpm) { var bi = barInfo(dk, dk.beatSnap(dk.position())); var ph = dk.beatPhase(); beat = (((bi.kk - (ph !== null && ph > 0.5 ? 1 : 0)) % 4) + 4) % 4; }
+      for (var c = 0; c < 4; c++) {
+        ctx.fillStyle = c === beat ? colors[i] : '#2a2d36';
+        ctx.fillRect(x0 + c * (cw + gap), wh + gap + i * (rh + gap), cw, rh);
+      }
+    }
+    ctx.fillStyle = '#ff3b3b';
+    ctx.fillRect(Math.round(w / 2) - dpr, 0, Math.max(2, dpr * 2), wh); ctx.fillRect(Math.round(w / 2) - dpr, ys[1], Math.max(2, dpr * 2), wh);
+  }
+
+  var api = { computePeaks: computePeaks, drawOverview: drawOverview, drawScroll: drawScroll, drawDual: drawDual };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Waveform = api;
 })(typeof window !== 'undefined' ? window : globalThis);

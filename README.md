@@ -160,6 +160,10 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - **Análisis v3**: resultado idéntico a 44,1 y 48 kHz (en tablets Android solía salir la mitad, p. ej. 75 en vez de 151); rango 110-180 BPM; el bombo se distingue del bajo a contratiempo por su energía. Al recalcular, el "1" se recoloca en la rejilla nueva.
 - **Rendimiento**: la onda con scroll se dibuja una vez en trozos y luego solo se copia; la vista general solo se repinta si cambia. Unas 4 veces menos trabajo por fotograma.
 - **Salida**: limitador a −6 dB más recorte suave final (antes se colaban picos con dos temas fuertes). Audio en modo de latencia "balanced" (menos cortes en tablet).
+- **Vista central** (como rekordbox/djay): las dos ondas una encima de otra con el mismo cabezal, número de compás en cada compás y medidor de fase de 4 casillas por deck. En cada deck queda la vista general (más grande) y la info; el contador de frase va más grande.
+- **Juegos de oído recalibrados**: ¿Quién va delante? sube la dificultad tras 2 aciertos y la baja tras 1 fallo, no baja de 15-25 ms y mide tu umbral (media), no el mejor acierto suelto; ¿Cuadrados o no? penaliza contestar siempre "descuadrados".
+- **Estrellas honestas**: solo cuentan las medidas reales; las lecciones sin medidas o con pasos saltados dan ★; la entrada en el 1 pide menos de ½ pulso.
+- **Logo** nuevo (jog + crossfader) en el icono y en la pantalla central.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

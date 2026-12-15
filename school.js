@@ -614,10 +614,10 @@
     var rankLine = (gained > 0 ? '+' + gained + ' ★ · ' : '') + 'Rango: ' + (ra !== rb ? rb[1] + ' → ' + ra[1] + ' ¡subes!' : ra[1]) + ' · ' + totAfter + '/' + LESSONS.length * 3 + ' ★';
     var idx = LESSONS.indexOf(L), next = LESSONS[idx + 1], btns = [];
     // cómo se ganan las estrellas y qué falta para la siguiente
-    var bad = rows.filter(function (r) { return !r[0]; }), howTo = el('div', 'sum-how');
-    howTo.appendChild(el('p', '', '★★★ = todo en verde · ★★ = al menos el 60 % en verde · ★ = lección completada. Se guarda tu mejor resultado.'));
+    var sc = rows.filter(function (r) { return !r[5]; }), bad = rows.filter(function (r) { return !r[0]; }), howTo = el('div', 'sum-how');
+    howTo.appendChild(el('p', '', '★★★ = todas las medidas en verde · ★★ = al menos el 60 % · ★ = completada (o con pasos saltados). Se guarda tu mejor resultado.'));
     if (bad.length) {
-      var need = Math.max(0, Math.ceil(rows.length * 0.6) - (rows.length - bad.length));
+      var need = Math.max(0, Math.ceil(sc.length * 0.6) - (sc.length - sc.filter(function (r) { return !r[0]; }).length));
       howTo.appendChild(el('p', 'sum-need', after < 2 && need > 0 ? 'Para ★★ te falta poner en verde ' + need + ' más; para ★★★, todo:' : 'Para ★★★ te falta poner en verde:'));
       var ul = howTo.appendChild(el('ul', 'sum-list'));
       bad.forEach(function (r) { ul.appendChild(el('li', '', r[1] + (r[4] ? ': objetivo ' + r[4] : '') + ' (tú: ' + r[2] + ')')); });
@@ -632,7 +632,7 @@
 
   function finish() {
     var s = cur.s, L = cur.L, rows = [];
-    function r(okv, label, val, tip, goal) { rows.push([okv, label, val, tip, goal || '']); }
+    function r(okv, label, val, tip, goal, info) { rows.push([okv, label, val, tip, goal || '', !!info]); }
     function beatsTxt(x) { var a = Math.abs(x); return a < 0.25 ? 'en el 1' : a.toFixed(1) + ' pulsos ' + (x < 0 ? 'antes' : 'tarde'); }
     if (s.taps && s.taps.length) s.taps.forEach(function (t, k) {
       r(Math.abs(t) <= 0.5, 'Frase ' + (k + 1) + (k === s.taps.length - 1 && k === 2 ? ' (sin contador)' : ''), beatsTxt(t),
@@ -641,7 +641,7 @@
     if (s.usedSync !== undefined || L.id === 'tempo' || L.id === 'entry') r(!s.usedSync, 'Sin SYNC', s.usedSync ? 'usaste SYNC' : 'a oído', 'Aquí se trata de entrenar el oído: hazlo con el fader de tempo y el jog.', 'sin pulsar SYNC');
     if (s.fixSec != null) r(s.fixSec < 20, 'Cuadrar con el jog', s.fixSec.toFixed(0) + ' s', 'Empujones cortos: si el desfase crece, empujaste hacia el lado contrario.', 'menos de 20 s');
     if (s.fix && s.fix.length) r(Math.max.apply(null, s.fix) < 15, 'Correcciones', s.fix.map(function (x) { return Math.max(0, x).toFixed(0) + ' s'; }).join(' · '), 'Escucha el "galope": cuanto más rápido es, más separados están.', 'cada corrección en menos de 15 s');
-    if (s.entry != null) r(Math.abs(s.entry) <= 1, 'Entrada en el 1 de la frase', beatsTxt(s.entry), 'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1.', 'a menos de 1 pulso del 1');
+    if (s.entry != null) r(Math.abs(s.entry) <= 0.5, 'Entrada en el 1 de la frase', beatsTxt(s.entry), 'Cuenta los 4 últimos compases del contador (13, 14, 15, 16) y suelta en el 1. Anticípate un pelín: el dedo tarda.', 'a menos de ½ pulso del 1');
     if (s.drift.length) {
       var avg = s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, mx = Math.max.apply(null, s.drift);
       r(avg < 15, 'Cuadre de bombos', 'media ' + avg.toFixed(0) + ' ms · máx ' + mx.toFixed(0) + ' ms',
@@ -656,12 +656,16 @@
     if (s.cut != null) r(Math.abs(s.cut) <= 1, 'Corte del deck 1 en el 1', beatsTxt(s.cut), 'Baja el fader justo cuando pulsas PLAY: las dos manos a la vez, en el 1.', 'a menos de 1 pulso del 1');
     if (s.loopBar != null) r(Math.min(s.loopBar, 4 - s.loopBar) < 0.25, 'Bucle en el 1 del compás', Math.min(s.loopBar, 4 - s.loopBar) < 0.25 ? 'sí' : 'desplazado ' + s.loopBar.toFixed(1) + ' pulsos', 'Lanza el bucle en el primer pulso del compás para que no se note el corte.', 'en el 1 del compás');
     if (s.sweepBars != null) r(s.sweepBars >= 4, 'Barrido del filtro', s.sweepBars.toFixed(1) + ' compases', 'Un barrido lento (8 compases o más) suena intencionado; rápido parece un error.', '4 compases o más');
-    if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '');
-    if (!rows.length) r(true, 'Lección completada', 'todos los pasos', '');
-    var good = rows.filter(function (x) { return x[0]; }).length;
+    if (s.mixBars != null) r(true, 'Duración de la mezcla', s.mixBars.toFixed(1) + ' compases', '', '', true);   // solo informativa
+    // Las estrellas salen de las medidas reales. Sin medidas, o si saltaste pasos, la lección cuenta como ★ (completada).
+    var scored = rows.filter(function (x) { return !x[5]; }), skipped = s.skipped || 0;
+    var good = scored.filter(function (x) { return x[0]; }).length, total = scored.length;
+    if (!total) r(true, 'Lección completada', 'todos los pasos', '', '', true);
+    if (skipped) r(false, 'Pasos saltados', String(skipped), 'Si saltas pasos, esta vez cuenta como ★. Repite sin saltar para optar a más.', 'ninguno', true);
+    if (!total || skipped) { good = 0; total = Math.max(1, total); }
     var progB = loadProg(), starsB = stars(progB[L.id]), totB = totalStars(progB);
-    saveProg(L.id, good, rows.length);
-    var progA = loadProg(), starsA = stars({ good: good, total: rows.length }), totA = totalStars(progA);
+    saveProg(L.id, good, total);
+    var progA = loadProg(), starsA = stars({ good: good, total: total }), totA = totalStars(progA);
     if (root.Games) {
       if (s.drift.length > 20) root.Games.log('drift', s.drift.reduce(function (a, b) { return a + b; }, 0) / s.drift.length, true);
       if (s.entry != null) root.Games.log('entry', Math.abs(s.entry), true);
@@ -721,7 +725,7 @@
     var les = el('div', 'sc-card');
     les.appendChild(el('h3', '', 'Lecciones'));
     D.rank = les.appendChild(el('div', 'sc-rank'));
-    les.appendChild(el('p', 'sc-starrule', '★★★ todo en verde · ★★ al menos el 60 % · ★ completada. Al terminar cada lección verás qué te falta.'));
+    les.appendChild(el('p', 'sc-starrule', '★★★ todas las medidas en verde · ★★ al menos el 60 % · ★ completada (saltar pasos cuenta como ★). Al terminar verás qué te falta.'));
     les.appendChild(el('p', '', 'Por niveles, de lo básico a lo creativo. Cada lección te guía paso a paso: el control que toca parpadea en naranja y el paso avanza solo cuando lo has hecho. Funcionan con tus pistas o con las generadas. Tu mejor resultado se guarda.'));
     D.lessonList = les.appendChild(el('div', 'sc-list'));
     renderLessons();
@@ -760,6 +764,7 @@
     smid.appendChild(c);
     skip.addEventListener('click', function () {
       if (!cur || !cur.ready) return;
+      cur.s.skipped = (cur.s.skipped || 0) + 1;
       cur.i++;
       if (cur.i >= cur.L.steps.length) finish(); else show();
       if (cur) cur.doneT = 0;

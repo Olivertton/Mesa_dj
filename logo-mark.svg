@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="104 60 304 396" width="304" height="396">
+  <!-- sin fondo, para fondos oscuros de la app (#0b0c10); pista algo mas clara -->
+  <!-- jog -->
+  <circle cx="256" cy="210" r="120" fill="none" stroke="#ff8a1f" stroke-width="44"/>
+  <circle cx="256" cy="210" r="30" fill="#ff8a1f"/>
+  <!-- marca del plato: dentro del anillo y apuntando al centro (no sobresale, para no leerse como el simbolo de encendido) -->
+  <rect x="241" y="72" width="30" height="76" rx="15" fill="#ffffff" stroke="#0b0c10" stroke-width="10" paint-order="stroke"/>
+  <!-- crossfader -->
+  <rect x="124" y="398" width="264" height="22" rx="11" fill="#5a5e6b"/>
+  <rect x="292" y="372" width="54" height="74" rx="14" fill="#ffffff" stroke="#0b0c10" stroke-width="10" paint-order="stroke"/>
+</svg>

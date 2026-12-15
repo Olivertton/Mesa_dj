@@ -146,9 +146,10 @@
   }
 
   // ---------- juego 1: ¿quién va delante? ----------
-  var LV_A = { easy: { label: 'Fácil', start: 0.12, min: 0.015 }, normal: { label: 'Normal', start: 0.06, min: 0.004 }, hard: { label: 'Difícil', start: 0.03, min: 0.002 } };
+  // Por debajo de ~20 ms casi nadie distingue QUÉ golpe va primero: los mínimos se quedan ahí (antes bajaban a 2-4 ms y era adivinar).
+  var LV_A = { easy: { label: 'Fácil', start: 0.12, min: 0.025 }, normal: { label: 'Normal', start: 0.08, min: 0.02 }, hard: { label: 'Difícil', start: 0.05, min: 0.015 } };
   function gameAhead() {
-    intro('¿Quién va delante?', 'Suenan dos bombos casi a la vez: el grave es el deck 1 y el agudo el deck 2. ¿El agudo va DELANTE (suena justo antes del grave) o DETRÁS (justo después)? Si aciertas, el desfase se hace más pequeño. Si te cuesta, empieza en Fácil y escucha antes el ejemplo.',
+    intro('¿Quién va delante?', 'Suenan dos bombos casi a la vez: el grave es el deck 1 y el agudo el deck 2. ¿El agudo va DELANTE (suena justo antes del grave) o DETRÁS (justo después)? Con dos aciertos seguidos el desfase se hace más pequeño; con un fallo, más grande. Así el juego busca TU límite (lo normal es acertar unas 7 de cada 10). En la mesa real no hace falta saber cuál va delante: empujas un poco con el jog y, si empeora, al otro lado. Aquí entrenas el oído, no tu nota.',
       function (box) {
         levelPicker(box, LV_A, 'earAlvl', 'easy');
         var ex = box.appendChild(el('button', 'lm-btn', '▶ Escuchar ejemplo'));
@@ -156,7 +157,7 @@
       },
       function () {
         var lv = LV_A[loadOpt('earAlvl', 'easy')] || LV_A.easy;
-        run = { game: 'ahead', round: 0, rounds: 10, off: lv.start, min: lv.min, pts: 0, best: null, streak: 0 };
+        run = { game: 'ahead', round: 0, rounds: 14, off: lv.start, min: lv.min, pts: 0, best: null, streak: 0, up: 0, rev: [], dir: 0, hist: [] };
         nextAhead();
       });
   }
@@ -176,14 +177,18 @@
   function nextAhead() {
     var r = run;
     if (r.round >= r.rounds) {
-      var rec = r.best != null && log('earA', r.best * 1000, true);
+      // umbral estimado: media de los desfases donde cambiaste de racha (acierto↔fallo); si no hubo, media de los últimos 4
+      var pool = r.rev.length >= 2 ? r.rev.slice(-4) : r.hist.slice(-4);
+      var thr = pool.length ? pool.reduce(function (a, b) { return a + b; }, 0) / pool.length : null;
+      var rec = thr != null && log('earA', thr * 1000, true);
       var lvName = (LV_A[loadOpt('earAlvl', 'easy')] || LV_A.easy).label;
       log('earApts', r.pts, false);
-      finishGame([['Puntos: ' + r.pts], [r.best != null ? 'Tu oído distingue desfases de ' + Math.round(r.best * 1000) + ' ms' : 'Sin aciertos esta vez: repite con calma'],
-        [rec ? '¡Nuevo récord!' : '', true], ['Nivel: ' + lvName + '. En una mezcla real, por debajo de ~10 ms ya suena como un solo bombo.' + (r.best != null && r.best * 1000 < 20 && lvName === 'Fácil' ? ' ¡Prueba ya el nivel Normal!' : '')]]);
+      finishGame([['Puntos: ' + r.pts], [thr != null ? 'Tu umbral estimado: ~' + Math.round(thr * 1000) + ' ms (por encima de eso distingues cuál va delante)' : 'Repite con calma'],
+        [rec ? '¡Nuevo récord!' : '', true], ['Nivel: ' + lvName + '. Para mezclar no necesitas bajar de ~30 ms: por debajo, en la mesa se oye como un solo bombo "gordo".' + (thr != null && thr * 1000 < 40 && lvName === 'Fácil' ? ' ¡Prueba el nivel Normal!' : '')]]);
       return;
     }
     r.round++; r.ahead = Math.random() < 0.5; r.answered = false;
+    if (r.round === 1) r.off = Math.max(r.off, 0.1);   // calentamiento: la primera ronda siempre bien clara
     D.gRound.textContent = 'Ronda ' + r.round + '/' + r.rounds + ' · desfase ' + Math.round(r.off * 1000) + ' ms';
     D.gScore.textContent = r.pts + ' puntos';
     stopAll();
@@ -206,12 +211,18 @@
       var p = Math.round((10 + 600 / ms) * (1 + 0.25 * (r.streak - 1)));
       r.pts += p;
       if (r.best == null || r.off < r.best) r.best = r.off;
-      feed('¡Bien! Iba ' + (r.ahead ? 'delante' : 'detrás') + ' ' + ms + ' ms · +' + p + (r.streak > 1 ? ' (racha ×' + r.streak + ')' : ''), true);
-      r.off = Math.max(r.min || 0.004, r.off * 0.7);
+      r.hist.push(r.off);
+      r.up++;
+      var harder = r.up >= 2;                                   // dos aciertos seguidos: más difícil
+      feed('¡Bien! Iba ' + (r.ahead ? 'delante' : 'detrás') + ' ' + ms + ' ms · +' + p + (harder ? ' · ahora más fino' : ''), true);
+      if (harder) { if (r.dir > 0) r.rev.push(r.off); r.dir = -1; r.up = 0; r.off = Math.max(r.min, r.off * 0.8); }
     } else {
-      r.streak = 0;
-      feed('No: iba ' + (r.ahead ? 'DELANTE' : 'DETRÁS') + ' (' + ms + ' ms). Bajamos la dificultad.', false);
-      r.off = Math.min(0.12, r.off * 1.5);
+      r.streak = 0; r.up = 0;
+      r.hist.push(r.off);
+      if (r.dir < 0) r.rev.push(r.off);
+      r.dir = 1;
+      feed('No: iba ' + (r.ahead ? 'DELANTE' : 'DETRÁS') + ' (' + ms + ' ms). Te lo pongo un poco más claro.', false);
+      r.off = Math.min(0.15, r.off * 1.25);
     }
     stopAll();
     r.timer = setTimeout(function () { if (run === r) nextAhead(); }, 1300);
@@ -324,16 +335,20 @@
 
   // ---------- juego: ¿cuadrados o no? ----------
   function gameSync() {
-    intro('¿Cuadrados o no?', 'El primer paso para cuadrar a oído: suenan dos bombos (grave y agudo). A veces caen exactamente a la vez (CUADRADOS: suena un solo golpe) y a veces uno va un poco movido (DESCUADRADOS: suena doble, "pa-pam"). ¿Cuál es? El desfase se hará cada vez más pequeño.', null, function () {
-      run = { game: 'sync', round: 0, rounds: 10, off: 0.05, pts: 0, best: null, streak: 0 };
+    intro('¿Cuadrados o no?', 'El primer paso para cuadrar a oído: suenan dos bombos (grave y agudo). A veces caen exactamente a la vez (CUADRADOS: suena un solo golpe) y a veces uno va un poco movido (DESCUADRADOS: suena doble, "pa-pam"). ¿Cuál es? Con dos aciertos seguidos el desfase se hace más pequeño. Ojo: contestar siempre DESCUADRADOS no sirve, las rondas cuadradas también cuentan.', null, function () {
+      run = { game: 'sync', round: 0, rounds: 14, off: 0.05, pts: 0, best: null, streak: 0, up: 0, fa: 0, nSync: 0, hist: [] };
       nextSync();
     });
   }
   function nextSync() {
     var r = run;
     if (r.round >= r.rounds) {
-      var rec = r.best != null && log('earC', r.best * 1000, true);
-      finishGame([['Puntos: ' + r.pts], [r.best != null ? 'Notas descuadres de ' + Math.round(r.best * 1000) + ' ms' : 'Sin aciertos esta vez: repite con calma'],
+      // Solo cuenta si no contestas "descuadrados" a todo: las rondas cuadradas sirven de control.
+      var faRate = r.nSync ? r.fa / r.nSync : 0, pool = r.hist.slice(-4);
+      var thr = pool.length ? pool.reduce(function (a, b) { return a + b; }, 0) / pool.length : null;
+      var valid = thr != null && faRate <= 0.34;
+      var rec = valid && log('earC', thr * 1000, true);
+      finishGame([['Puntos: ' + r.pts], [valid ? 'Notas descuadres de ~' + Math.round(thr * 1000) + ' ms' : (thr != null ? 'Dijiste "descuadrados" en ' + r.fa + ' de ' + r.nSync + ' rondas que estaban cuadradas: así no se puede medir tu oído. Contesta solo lo que oigas.' : 'Repite con calma')],
         [rec ? '¡Nuevo récord!' : '', true], ['Cuando lo tengas fácil, pasa a "¿Quién va delante?": además de notar el descuadre, sabrás hacia dónde corregir.']]);
       return;
     }
@@ -355,16 +370,18 @@
     if (!r || r.answered) return;
     r.answered = true;
     var ok = sync === r.sync, ms = Math.round(r.off * 1000);
+    if (r.sync) r.nSync++; else r.hist.push(r.off);
     if (ok) {
       r.streak++;
       var p = Math.round((r.sync ? 20 : 10 + 400 / ms) * (1 + 0.25 * (r.streak - 1)));
       r.pts += p;
-      if (!r.sync) { if (r.best == null || r.off < r.best) r.best = r.off; r.off = Math.max(0.003, r.off * 0.72); }
-      feed('¡Bien! ' + (r.sync ? 'Estaban cuadrados' : 'Estaban descuadrados ' + ms + ' ms') + ' · +' + p + (r.streak > 1 ? ' (racha ×' + r.streak + ')' : ''), true);
+      if (!r.sync) { if (r.best == null || r.off < r.best) r.best = r.off; if (++r.up >= 2) { r.up = 0; r.off = Math.max(0.006, r.off * 0.8); } }
+      feed('¡Bien! ' + (r.sync ? 'Estaban cuadrados' : 'Estaban descuadrados ' + ms + ' ms') + ' · +' + p, true);
     } else {
-      r.streak = 0;
+      r.streak = 0; r.up = 0;
+      if (r.sync) r.fa++;                                       // falsa alarma: también lo pone más fácil
       feed('No: ' + (r.sync ? 'estaban CUADRADOS (un solo golpe)' : 'estaban DESCUADRADOS ' + ms + ' ms (suena doble)') + '.', false);
-      if (!r.sync) r.off = Math.min(0.1, r.off * 1.4);
+      r.off = Math.min(0.1, r.off * 1.25);
     }
     stopAll();
     r.timer = setTimeout(function () { if (run === r) nextSync(); }, 1300);

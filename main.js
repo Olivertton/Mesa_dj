@@ -916,7 +916,7 @@
 
       if (d.buffer) {
         Waveform.drawOverview(s.ov, d, colors[i]);
-        Waveform.drawScroll(s.wf, d, colors[i]);
+        if (!s.wf.hidden) Waveform.drawScroll(s.wf, d, colors[i]);
       }
 
       updateVu(i);
@@ -938,6 +938,7 @@
       var pct = dur ? Math.round(pos / dur * 1000) / 10 : 0;
       if (pct !== ringPct[i]) { ringPct[i] = pct; ui.jog.style.setProperty('--p', pct + '%'); }
     }
+    if (!refs.smid.classList.contains('coaching') && (decks[0].buffer || decks[1].buffer)) Waveform.drawDual(refs.dual, decks, colors);
     applyBeatFx();
     updateFxInfo();
     if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }

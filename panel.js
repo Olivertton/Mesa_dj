@@ -33,7 +33,7 @@
         '<button type="button" class="dbl" title="Multiplicar BPM por 2">×2</button>' +
       '</div>' +
       '<canvas class="ov"></canvas>' +
-      '<canvas class="wf"></canvas>';
+      '<canvas class="wf" hidden></canvas>';
     return s;
   }
 
@@ -274,8 +274,8 @@
     var refs = { decks: [], cueBtns: [], eqKnobs: [], chanFaders: [], ctrl: { trim: [], hi: [], mid: [], low: [], cfx: [], chan: [], xf: null } };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="brand">MESA DJ</div><div class="status">Etapa 10 · audio sin iniciar</div>' +
-                    '<div class="fxinfo">BEAT FX · ECHO · 1</div>';
+    mid.innerHTML = '<div class="mtop"><span class="brand" aria-label="logo"></span><span class="status">audio sin iniciar</span>' +
+                    '<span class="fxinfo">BEAT FX · ECHO · 1</span></div><div class="dualwrap"><canvas class="dual" data-help="dual"></canvas></div>';
     var srow = el('div', 'srow');
     refs.outBtn = UI.button({ label: 'SALIDA: MASTER', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
     refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
@@ -315,6 +315,7 @@
     refs.status = mid.querySelector('.status');
     refs.smid = mid;
     refs.fxInfo = mid.querySelector('.fxinfo');
+    refs.dual = mid.querySelector('.dual');
     return refs;
   }
 
