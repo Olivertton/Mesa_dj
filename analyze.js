@@ -17,11 +17,11 @@
 
   // Envolventes de energía: banda grave (< ~150 Hz) y banda completa.
   function envelopes(channels, sr, startSample, frames) {
-    var low = new Float32Array(frames), full = new Float32Array(frames);
-    var a = 1 - Math.exp(-2 * Math.PI * 150 / sr);
-    var y1 = 0, y2 = 0, nc = channels.length;
+    var low = new Float32Array(frames), full = new Float32Array(frames), hi = new Float32Array(frames);
+    var a = 1 - Math.exp(-2 * Math.PI * 150 / sr), ah = 1 - Math.exp(-2 * Math.PI * 2000 / sr);
+    var y1 = 0, y2 = 0, h1 = 0, h2 = 0, nc = channels.length;
     for (var f = 0; f < frames; f++) {
-      var sl = 0, sf = 0, s0 = startSample + f * HOP;
+      var sl = 0, sf = 0, sh = 0, s0 = startSample + f * HOP;
       for (var i = 0; i < HOP; i++) {
         var x = 0;
         for (var c = 0; c < nc; c++) x += channels[c][s0 + i];
@@ -30,11 +30,14 @@
         y2 += a * (y1 - y2);
         sl += y2 * y2;
         sf += x * x;
+        h1 += ah * (x - h1); h2 += ah * (h1 - h2);   // paso bajo a 2 kHz; x - h2 = agudos (el "clic" del bombo)
+        var xh = x - h2; sh += xh * xh;
       }
       low[f] = Math.sqrt(sl / HOP);
       full[f] = Math.sqrt(sf / HOP);
+      hi[f] = Math.sqrt(sh / HOP);
     }
-    return { low: low, full: full };
+    return { low: low, full: full, hi: hi };
   }
 
   // Aumentos positivos de energía (en escala logarítmica) = ataques.
@@ -55,7 +58,7 @@
     var ml = mean(fl) + 1e-9, mf = mean(ff) + 1e-9;
     var o = new Float32Array(frames);
     for (var i = 0; i < frames; i++) o[i] = fl[i] / ml + 0.5 * ff[i] / mf;
-    return { o: o, energy: mean(e.full) };
+    return { o: o, energy: mean(e.full), fl: fl, fh: flux(e.hi), el: e.low };
   }
 
   // Quita la media local (ventana ~0.5 s) para que la autocorrelación no vea "DC".
@@ -154,6 +157,77 @@
     return res;
   }
 
+
+  /* Afinado global del periodo: mide la coherencia del ataque con una "peineta" de pulsos sobre TODA la pista
+   * (armónicos 1 a 4). Una rejilla ajustada solo a unos pocos picos puede errar ~1 %; esto la fija a ~0,01 %. */
+  function combScore(od, P) {
+    var N = od.length, score = 0;
+    for (var h = 1; h <= 4; h++) {
+      var w = 2 * Math.PI * h / P, cr = Math.cos(w), ci = Math.sin(w);
+      var zr = 0, zi = 0, pr = 1, pi = 0;
+      for (var t = 0; t < N; t++) {
+        var v = od[t];
+        zr += v * pr; zi -= v * pi;
+        var nr = pr * cr - pi * ci; pi = pr * ci + pi * cr; pr = nr;
+        if ((t & 1023) === 1023) { var m = Math.sqrt(pr * pr + pi * pi); pr /= m; pi /= m; }
+      }
+      score += Math.sqrt(zr * zr + zi * zi);
+    }
+    return score;
+  }
+
+  function refinePeriod(od, P0) {
+    var best = P0, bs = -1, st;
+    for (st = -0.015; st <= 0.0150001; st += 0.0003) {           // barrido grueso ±1,5 %
+      var sc = combScore(od, P0 * (1 + st));
+      if (sc > bs) { bs = sc; best = P0 * (1 + st); }
+    }
+    var c = best;
+    for (st = -0.0003; st <= 0.00030001; st += 0.00002) {        // fino ±0,03 %
+      var sc2 = combScore(od, c * (1 + st));
+      if (sc2 > bs) { bs = sc2; best = c * (1 + st); }
+    }
+    return best;
+  }
+
+  // Pliega una señal sobre un periodo P (fotogramas) en `steps` casillas.
+  function foldOnto(sig, P, steps) {
+    var acc = new Float64Array(steps);
+    for (var t = 0; t < sig.length; t++) {
+      var x = t / P; x -= Math.floor(x);
+      acc[Math.min(steps - 1, Math.floor(x * steps))] += sig[t];
+    }
+    return acc;
+  }
+
+  /* Fase del pulso (en fotogramas, con fracciones): primero los graves deciden QUÉ golpe es el bombo (y no el
+   * bajo a contratiempo); después se busca el "clic" del bombo en los agudos justo antes, que es donde el oído
+   * (y rekordbox) pone el pulso. Sin clic, vale el ataque de los graves. */
+  function kickPhase(of, P, sr) {
+    var steps = Math.max(16, Math.round(P * 8)), n = steps;
+    var low = foldOnto(of.fl, P, steps), i, bi = 0;
+    for (i = 0; i < n; i++) {
+      var v = low[(i + n - 1) % n] + 2 * low[i] + low[(i + 1) % n];
+      if (v > (low[(bi + n - 1) % n] + 2 * low[bi] + low[(bi + 1) % n])) bi = i;
+    }
+    // El ataque más marcado de los graves puede ser el bajo a contratiempo: se elige entre ese y el
+    // contratiempo siguiente (medio pulso después) el que tiene más energía grave justo después, que es el bombo.
+    var eF = foldOnto(of.el, P, steps), span = Math.max(2, Math.round(0.06 * (sr / HOP) / P * n));
+    function eAfter(c) { var t = 0; for (var q = 0; q <= span; q++) t += eF[(c + q) % n]; return t; }
+    var alt = (bi + Math.round(n / 2)) % n;
+    if (eAfter(alt) > eAfter(bi)) bi = alt;
+    var phi = (bi + 0.5) / n * P;
+    var hiF = foldOnto(of.fh, P, steps), lead = Math.round(0.11 * (sr / HOP) / P * n);  // ~110 ms antes
+    var best = -1, bv = -Infinity, sum = 0, cnt = 0;
+    for (var d = -lead; d <= Math.round(0.01 * n); d++) {
+      var j = (bi + d + n * 4) % n, v2 = hiF[(j + n - 1) % n] + 2 * hiF[j] + hiF[(j + 1) % n];
+      sum += v2; cnt++;
+      if (v2 > bv) { bv = v2; best = d; }
+    }
+    if (best !== -1 && bv > 2.2 * (sum / cnt)) phi = (bi + best + 0.5) / n * P;   // hay un clic claro
+    return ((phi % P) + P) % P;
+  }
+
   /* channels: array de Float32Array (1 o 2 canales); sr: frecuencia de muestreo.
    * Devuelve { bpm, firstBeat (s), period (s), confidence } o null si no hay pulso claro. */
   function analyzeBpm(channels, sr) {
@@ -185,6 +259,8 @@
       span *= 2;
     }
     if (!fit) return null;
+    P = refinePeriod(od, P);
+    phi = kickPhase(of, P, sr);
 
     var periodSec = P * HOP / sr;
     var bpm = 60 / periodSec;
@@ -194,7 +270,8 @@
     return { bpm: bpm, firstBeat: first, period: periodSec, confidence: fit.inliers / fit.total };
   }
 
-  var api = { analyzeBpm: analyzeBpm };
+  // VERSION sube cuando cambia el algoritmo: las pistas de la biblioteca con una versión anterior se recalculan al cargarlas.
+  var api = { analyzeBpm: analyzeBpm, VERSION: 2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Analyze = api;
 })(typeof window !== 'undefined' ? window : globalThis);

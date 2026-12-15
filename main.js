@@ -596,6 +596,26 @@
     });
   }
 
+  // Recalcula BPM y rejilla de una pista guardada con un análisis antiguo. Conserva su octava (½ / ×2) si ya la habías corregido;
+  // el "1", los hot cues y las memorias no se tocan.
+  function reanalyze(id, buf, meta) {
+    var patch = { av: Analyze.VERSION }, a = null, channels = [];
+    for (var c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c));
+    try { a = Analyze.analyzeBpm(channels, buf.sampleRate); } catch (e) { a = null; }
+    if (a) {
+      var nb = a.bpm;
+      if (meta.bpm) {
+        [0.5, 2].forEach(function (f) { if (Math.abs(Math.log(a.bpm * f / meta.bpm)) < Math.abs(Math.log(nb / meta.bpm))) nb = a.bpm * f; });
+      }
+      patch.bpm = nb; patch.firstBeat = a.firstBeat;
+      if (meta.bpm && Math.abs(nb - meta.bpm) > 0.05) flash('BPM recalculado con más precisión: ' + meta.bpm.toFixed(2) + ' → ' + nb.toFixed(2));
+    }
+    Library.update(id, patch);
+    var m = {}; for (var k in meta) m[k] = meta[k];
+    for (k in patch) m[k] = patch[k];
+    return m;
+  }
+
   function loadFromLibrary(i, id) {
     var deck = decks[i], scr = screens[i], ctx = ensureAudio();
     if (!ctx) return;
@@ -612,6 +632,7 @@
       Library.update(id, { lastUsed: Date.now() });
       return blob.arrayBuffer().then(function (ab) { return ctx.decodeAudioData(ab); }).then(function (buf) {
         if (!wave) wave = Waveform.computePeaks(buf);
+        if (meta.av !== Analyze.VERSION) meta = reanalyze(id, buf, meta);   // algoritmo de BPM más preciso: se recalcula una vez
         deck.setTrack(meta.title, buf, wave.peaks, wave.perSec, meta.bpm ? { bpm: meta.bpm, firstBeat: meta.firstBeat } : null);
         deck.bands = wave.bands || null;
         deck.libId = id;

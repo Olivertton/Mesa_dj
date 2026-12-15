@@ -345,7 +345,7 @@
           var base = f.name.replace(/\.[^.]+$/, '');
           var meta = {
             title: tags.title || base, artist: tags.artist || '', genre: tags.genre || '', tags: [], rating: 0,
-            bpm: r.analysis ? r.analysis.bpm : 0, firstBeat: r.analysis ? r.analysis.firstBeat : 0,
+            bpm: r.analysis ? r.analysis.bpm : 0, firstBeat: r.analysis ? r.analysis.firstBeat : 0, av: root.Analyze ? root.Analyze.VERSION : 0,
             downbeat: null, hotcues: [null, null, null, null, null, null, null, null],
             duration: r.buffer.duration, added: Date.now(), fileName: f.name, size: f.size
           };
