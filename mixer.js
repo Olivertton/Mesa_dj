@@ -115,7 +115,7 @@
       curve[ci] = a <= 0.8 ? u : (u < 0 ? -1 : 1) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2));
     }
     this.softClip.curve = curve;
-    this.softClip.oversample = '4x';
+    this.softClip.oversample = 'none';   // solo actúa en picos sueltos: el sobremuestreo gastaba una cuarta parte del audio para nada
     this.outSum.connect(this.limiter);
     this.limiter.connect(this.softClip);
     this.softClip.connect(ctx.destination);
@@ -147,14 +147,13 @@
       c.sSpace = ctx.createGain(); c.sSpace.gain.value = 0;
       c.sEcho = ctx.createGain(); c.sEcho.gain.value = 0;
       c.sNoise = ctx.createGain(); c.sNoise.gain.value = 0;
-      c.hp.connect(c.sSpace); c.hp.connect(c.sEcho);
       c.conv = ctx.createConvolver();
       if (root.BeatFx) c.conv.buffer = root.BeatFx.impulse(ctx, 2.2);
-      c.sSpace.connect(c.conv); c.conv.connect(c.fader);
+      c.sSpace.connect(c.conv);
       c.dly = ctx.createDelay(2); c.dly.delayTime.value = 0.33;
       c.dfb = ctx.createGain(); c.dfb.gain.value = 0.55;
       c.dlp = ctx.createBiquadFilter(); c.dlp.type = 'lowpass'; c.dlp.frequency.value = 1800;
-      c.sEcho.connect(c.dly); c.dly.connect(c.dlp); c.dlp.connect(c.dfb); c.dfb.connect(c.dly); c.dlp.connect(c.fader);
+      c.sEcho.connect(c.dly); c.dly.connect(c.dlp); c.dlp.connect(c.dfb); c.dfb.connect(c.dly);
       c.nbp = ctx.createBiquadFilter(); c.nbp.type = 'bandpass'; c.nbp.Q.value = 1.2;
       c.sNoise.connect(c.nbp); c.nbp.connect(c.fader);
       // Beat FX: después del fader de canal y antes del crossfader
@@ -202,7 +201,21 @@
     this._set(c.sNoise.gain, m === 3 ? 0.22 * a : 0);
     if (m === 3) { this._noiseSrc(); this._set(c.nbp.frequency, x < 0 ? 1200 * Math.pow(0.15, a) : 1500 * Math.pow(8, a)); }
   };
-  Mixer.prototype.setSmartCfx = function (mode) { this.smartCfx = mode; this._smart(0); this._smart(1); };
+  // Los efectos de SMART CFX solo están enchufados mientras se usan (y un rato más, para que acabe su cola).
+  Mixer.prototype._smartWire = function (mode) {
+    var self = this, W = this._sw || (this._sw = { 1: { t: 0 }, 2: { t: 0 } });
+    [1, 2].forEach(function (k) {
+      var w = W[k];
+      function each(fn) { self.ch.forEach(function (c) { var send = k === 1 ? c.sSpace : c.sEcho, ret = k === 1 ? c.conv : c.dlp; fn(c, send, ret); }); }
+      if (mode === k) {
+        clearTimeout(w.t); w.t = 0;
+        if (!w.on) { w.on = true; each(function (c, send, ret) { c.hp.connect(send); ret.connect(c.fader); }); }
+      } else if (w.on && !w.t) {
+        w.t = setTimeout(function () { w.t = 0; w.on = false; each(function (c, send, ret) { try { c.hp.disconnect(send); ret.disconnect(c.fader); } catch (e) { /* nada */ } }); }, 6000);
+      }
+    });
+  };
+  Mixer.prototype.setSmartCfx = function (mode) { this.smartCfx = mode; this._smartWire(mode); this._smart(0); this._smart(1); };
   Mixer.prototype.setCfx = function (i, x) {
     var f = cfxFreqs(x), c = this.ch[i];
     this.cfxv[i] = x;

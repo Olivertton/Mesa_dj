@@ -42,8 +42,9 @@
 
   // El tamaño del lienzo se lee solo al cambiar de tamaño la ventana: leerlo cada fotograma obliga al navegador
   // a recalcular la maquetación entera (es lo que más frenaba en tablet).
+  var quality = 3;      // tope de píxeles por punto; baja solo si el aparato no llega
   function fit(canvas) {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(quality, window.devicePixelRatio || 1);
     if (!canvas._ro) {                       // el tamaño lo avisa el navegador (ResizeObserver): no se lee en cada fotograma
       canvas._cw = canvas.clientWidth; canvas._ch = canvas.clientHeight;
       if (typeof ResizeObserver !== 'undefined') {
@@ -122,7 +123,7 @@
   /* La onda de desplazamiento se dibuja UNA vez en trozos (tiles) a escala fija y cada fotograma solo se copian
    * los 1-2 trozos visibles. Antes se recalculaba y pintaba columna a columna dos veces por fotograma, y en tablet
    * eso frenaba la pantalla y robaba tiempo al audio. */
-  var TILE = 1024;
+  var TILE = 512;
   function tileSet(deck, color, w, h, view) {
     view = view || VIEW_SECONDS;
     var all = deck._tiles;
@@ -137,7 +138,7 @@
     t = document.createElement('canvas'); t.width = TILE; t.height = c.h;
     bars(t.getContext('2d'), deck, color, i * TILE / c.pps, 1 / c.pps, TILE, c.h, 0.92);
     c.map[i] = t; c.order.push(i);
-    if (c.order.length > 6) delete c.map[c.order.shift()];   // solo se guardan los trozos cercanos
+    if (c.order.length > 10) delete c.map[c.order.shift()];   // solo se guardan los trozos cercanos
     return t;
   }
   function drawTiles(ctx, deck, color, t0, span, w, h, view) {
@@ -311,8 +312,12 @@
   var DUAL_VIEW = 6;
   function drawDual(canvas, decks, colors) {
     var z = fit(canvas), ctx = canvas.getContext('2d'), w = z.w, h = z.h, dpr = z.dpr;
+    // nada ha cambiado (los dos parados): no se dibuja
+    var sig = w + '|' + h + decks.map(function (d) { return '|' + (d.buffer ? d.viewPosition().toFixed(4) : '') + ',' + d.tempo + ',' + d.bpm + ',' + d.firstBeat + ',' + d.downbeat + ',' + d.hotcues + ',' + d.libId + ',' + d.name; }).join('');
+    if (canvas._sig === sig) return;
+    canvas._sig = sig;
     ctx.clearRect(0, 0, w, h);
-    var mh = Math.round(h * 0.18), wh = Math.floor((h - mh) / 2), ys = [0, wh + mh];
+    var mh = Math.round(h * 0.14), wh = Math.floor((h - mh) / 2), ys = [0, wh + mh];
     if (wh < 4 || w < 8) return;   // lienzo oculto o sin tamaño todavía
     for (var i = 0; i < 2; i++) {
       var d = decks[i], y = ys[i];
@@ -322,11 +327,17 @@
         ctx.fillText('Deck ' + (i + 1) + ' vacío', 8 * dpr, y + wh / 2 + 4 * dpr);
         continue;
       }
-      var span = DUAL_VIEW * (1 + d.tempo), t0 = d.position() - span / 2, perPx = span / w;
+      var span = DUAL_VIEW * (1 + d.tempo), t0 = d.viewPosition() - span / 2, perPx = span / w;
       ctx.save(); ctx.translate(0, y);
       drawTiles(ctx, d, colors[i], t0, span, w, wh, DUAL_VIEW);
       ctx.restore();
       gridWithBars(ctx, d, t0, perPx, w, y, wh, dpr, true);
+      if (d.hotcues) for (var hk = 0; hk < 8; hk++) {   // hot cues: se ven venir
+        if (d.hotcues[hk] === null) continue;
+        var hx = Math.round((d.hotcues[hk] - t0) / perPx); if (hx < 0 || hx > w) continue;
+        ctx.fillStyle = root.Deck.HOT_COLORS[hk]; ctx.fillRect(hx, y, Math.round(2 * dpr), wh); ctx.fillRect(hx, y + wh - Math.round(13 * dpr), Math.round(13 * dpr), Math.round(13 * dpr));
+        ctx.fillStyle = '#000'; ctx.font = '800 ' + Math.round(10 * dpr) + 'px system-ui, sans-serif'; ctx.fillText(String(hk + 1), hx + 4 * dpr, y + wh - 3 * dpr);
+      }
       ctx.fillStyle = colors[i]; ctx.globalAlpha = 0.09; ctx.fillRect(0, y, w, wh); ctx.globalAlpha = 1;   // fondo teñido del color del deck
       ctx.fillRect(0, y, Math.round(4 * dpr), wh);
       var rr = Math.round(9 * dpr), cx0 = Math.round(14 * dpr), cy0 = y + wh - rr - Math.round(3 * dpr);   // número del deck
@@ -338,7 +349,7 @@
     var cw = Math.round(w * 0.11), gap = Math.round(3 * dpr), total = cw * 4 + gap * 3, x0 = Math.round((w - total) / 2), rh = Math.floor((mh - gap * 3) / 2);
     for (i = 0; i < 2; i++) {
       var dk = decks[i], beat = -1;
-      if (dk.buffer && dk.bpm) { var bi = barInfo(dk, dk.beatSnap(dk.position())); var ph = dk.beatPhase(); beat = (((bi.kk - (ph !== null && ph > 0.5 ? 1 : 0)) % 4) + 4) % 4; }
+      if (dk.buffer && dk.bpm) { beat = ((Math.floor((dk.viewPosition() - dk.barRef()) / (60 / dk.bpm) + 0.02) % 4) + 4) % 4; }
       for (var c = 0; c < 4; c++) {
         ctx.fillStyle = c === beat ? colors[i] : '#2a2d36';
         ctx.fillRect(x0 + c * (cw + gap), wh + gap + i * (rh + gap), cw, rh);
@@ -348,7 +359,8 @@
     ctx.fillRect(Math.round(w / 2) - dpr, 0, Math.max(2, dpr * 2), wh); ctx.fillRect(Math.round(w / 2) - dpr, ys[1], Math.max(2, dpr * 2), wh);
   }
 
-  var api = { computePeaks: computePeaks, drawOverview: drawOverview, drawScroll: drawScroll, drawDual: drawDual };
+  var api = { computePeaks: computePeaks, drawOverview: drawOverview, drawScroll: drawScroll, drawDual: drawDual, DUAL_VIEW: DUAL_VIEW,
+    setQuality: function (q) { quality = q; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Waveform = api;
 })(typeof window !== 'undefined' ? window : globalThis);

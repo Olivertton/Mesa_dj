@@ -180,6 +180,8 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - **Cargar tocando el título del deck**: abre la biblioteca y la pista que toques va a ese deck.
 - **Rejilla como djay**: una línea en cada pulso, número grande en cada compás, y antes del inicio del tema la zona apagada con el compás −1.
 - **MENÚ** en una ventana propia (ya no se sale nada).
+- **Arrastrar las ondas grandes** (arriba deck 1, abajo deck 2): a la izquierda adelanta, a la derecha retrocede, y se oye como al mover el vinilo. Con SYNC, al soltar vuelve a caer en el golpe. Los hot cues se ven venir en esas ondas.
+- **Fluidez**: las ondas usan un reloj suavizado (el del audio avanza a saltos) y descuentan la latencia de salida, así que lo que cruza la raya roja es lo que oyes. Los efectos apagados se desenchufan del motor de audio. Textos, pads y luces van a 30 por segundo. Si el aparato no llega, las ondas bajan de resolución solas.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

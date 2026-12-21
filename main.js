@@ -207,7 +207,12 @@
   var shift = [false, false], jogMoveT = [0, 0], flashUntil = 0, adj = [null, null];
 
   // Mensaje breve en la pantalla central (se sustituye al cabo de unos segundos).
-  function flash(msg) { refs.status.textContent = msg; flashUntil = performance.now() + 3500; }
+  var flashT = 0;
+  function flash(msg) {
+    refs.status.textContent = msg; flashUntil = performance.now() + 3500;
+    refs.status.classList.add('flash'); clearTimeout(flashT);
+    flashT = setTimeout(function () { refs.status.classList.remove('flash'); lastStatus = 0; }, 3500);
+  }
 
   function rangeLabel(i) {
     refs.decks[i].tempoLbl.textContent = 'TEMPO ±' + Math.round(decks[i].tempoRange * 100) + '%';
@@ -353,6 +358,33 @@
     jog.addEventListener('pointercancel', jogEnd);
   }
   [0, 1].forEach(setupDeck);
+
+  // ---- arrastrar las ondas grandes: la pista va con el dedo, como al mover el vinilo (arriba deck 1, abajo deck 2) ----
+  (function () {
+    var cv = refs.dual, held = {};
+    cv.addEventListener('pointerdown', function (e) {
+      var q = cv.getBoundingClientRect(), i = e.clientY < q.top + q.height / 2 ? 0 : 1, d = decks[i];
+      if (!d.buffer || d.scr) return;
+      e.preventDefault();
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { /* nada */ }
+      if (!d.scratchStart()) return;
+      held[e.pointerId] = { d: d, x: e.clientX, k: Waveform.DUAL_VIEW * (1 + d.tempo) / q.width };
+    });
+    cv.addEventListener('pointermove', function (e) {
+      var h = held[e.pointerId]; if (!h) return;
+      h.d.scratchBy((h.x - e.clientX) * h.k); h.x = e.clientX;    // hacia la izquierda, avanza; hacia la derecha, retrocede
+    });
+    function up(e) {
+      var h = held[e.pointerId]; if (!h) return;
+      delete held[e.pointerId];
+      var d = h.d, s = d.scr;
+      if (!s) return;
+      s.pos = s.target; s.rate = 0; s.t = audio.ctx.currentTime;  // se queda exactamente donde la has soltado
+      d.scratchEnd();
+      if (d.syncTo && d.playing && d.syncTo.playing) d.alignTo(d.syncTo);   // con SYNC, vuelve a caer en el golpe
+    }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  })();
 
   // ---- etapa 5: pads, auriculares y sampler -------------------------------
   var BEAT_JUMPS = [-1, 1, -4, 4, -8, 8, -16, 16];                   // pulsos (negativo = atrás)
@@ -919,58 +951,84 @@
   var jogAngle = [null, null], ringPct = [null, null], lastStatus = 0;
   var vuLevel = [0, 0], vuShown = [-1, -1];
 
+  function lamp(b, on) { if (b._on !== on) { b._on = on; b.setOn(on); } }   // solo se toca la página si la luz cambia
+
   // Vúmetro del canal i: sube al instante y baja despacio; solo se mide si el deck suena.
   function updateVu(i) {
     var pk = audio.mixer && decks[i].playing ? audio.mixer.peak(i) : 0;
-    vuLevel[i] = Math.max(pk, vuLevel[i] * 0.88);
+    vuLevel[i] = Math.max(pk, vuLevel[i] * 0.78);
     var n = Mixer.curves.ledCount(vuLevel[i]);
     if (n === vuShown[i]) return;
     vuShown[i] = n;
     refs.vu[i].forEach(function (led, k) { led.classList.toggle('on', 5 - k < n); }); // los LEDs van de arriba a abajo
   }
 
+  // Reloj para dibujar: sigue al del audio sin sus saltos y descuenta lo que tarda en llegar a tus oídos.
+  var vOff = null, vLat = 0;
+  function visualClock(now) {
+    var c = audio.ctx;
+    if (!c || c.state !== 'running') { vOff = null; Deck.visualT = null; return; }
+    var t = c.currentTime, n = now / 1000, e = vOff === null ? 1 : t - (n + vOff);
+    if (Math.abs(e) > 0.12) vOff = t - n; else vOff += e * 0.04;
+    var l = Math.max(0, Math.min(0.3, c.outputLatency || c.baseLatency || 0));
+    vLat = vLat ? vLat + (l - vLat) * 0.02 : l;
+    Deck.visualT = n + vOff - vLat;
+  }
+
+  // Si el aparato no llega, las ondas bajan de resolución solas (se nota poco y descarga mucho).
+  var lastF = 0, slow = 0, level = 0;
+  function watchSpeed(now) {
+    var dt = now - lastF; lastF = now;
+    if (dt > 250 || document.hidden || !(decks[0].playing || decks[1].playing)) return;
+    slow = slow * 0.99 + (dt > 22 ? 0.01 : 0);
+    if (slow > 0.4 && level < 2) { level++; slow = 0; Waveform.setQuality(level === 1 ? 1.5 : 1); }
+  }
+
+  var lastUi = 0;
   function frame(now) {
+    visualClock(now); watchSpeed(now);
+    var ui30 = now - lastUi > 30, cover = document.querySelector('.libmgr:not([hidden])');   // textos, pads y luces: 30 veces por segundo bastan
+    if (ui30) lastUi = now;
     for (var i = 0; i < 2; i++) {
-      var d = decks[i], s = screens[i], ui = refs.decks[i];
+      var d = decks[i], s = screens[i], ui = refs.decks[i], fold = ui.root.classList.contains('folded');
       var pos = d.position(), dur = d.duration;
+      if (nudgeHeld[i]) { jogMoveT[i] = now; d.setBend(0.04 * nudgeHeld[i]); }   // botones Frenar / Empujar: como girar el anillo del jog
+      followSync(i);
+      if (d.scr) d.scratchTick();
+      // el empujón del jog se apaga solo en cuanto el dedo deja de moverse
+      if (d.bend !== 0 && now - jogMoveT[i] > 70) { var bb = d.bend * 0.6; d.setBend(Math.abs(bb) < 0.002 ? 0 : bb); }
+      if (!fold && !cover) {                                                     // jog: gira a 33⅓ rpm y el anillo muestra el progreso
+        var ang = Math.round(((d.buffer ? d.viewPosition() : 0) * 200 % 360) * 2) / 2;
+        if (ang !== jogAngle[i]) { jogAngle[i] = ang; ui.jplat.style.transform = 'rotate(' + ang + 'deg)'; }
+        var pct = dur ? Math.round(pos / dur * 1000) / 10 : 0;
+        if (pct !== ringPct[i]) { ringPct[i] = pct; ui.jog.style.setProperty('--p', pct + '%'); }
+      }
+      if (!ui30) continue;
 
       var bpm = d.currentBpm();
       setText(s.bpm, 'bpm', s, bpm ? bpm.toFixed(1) : '--.-');
       setText(s.tempo, 'tempo', s, (d.tempo >= 0 ? '+' : '–') + Math.abs(d.tempo * 100).toFixed(1) + '%');
       setText(s.time, 'time', s, fmt(pos));
       setText(s.remain, 'remain', s, d.buffer ? fmtShort((dur - pos) / d.rate) : '-0:00');
-
-      if (d.buffer) {
+      setText(s.phrase, 'phrase', s, phraseText(d, pos));
+      if (d.buffer && !cover) {
         Waveform.drawOverview(s.ov, d, colors[i]);
         if (!s.wf.hidden) Waveform.drawScroll(s.wf, d, colors[i]);
       }
-
       updateVu(i);
       updatePads(i);
-      if (nudgeHeld[i]) { jogMoveT[i] = now; d.setBend(0.04 * nudgeHeld[i]); }   // botones Frenar / Empujar: como girar el anillo del jog
       var dmx = ui.dmix;                                                       // los faders del disco plegado siguen a los knobs del mezclador
-      if (dmx && ui.root.classList.contains('folded')) {
+      if (dmx && fold) {
         ['low', 'mid', 'hi'].forEach(function (b) { if (Math.abs(dmx[b].get() - mixState.eq[i][b]) > 1e-4) dmx[b].set(mixState.eq[i][b]); });
         if (Math.abs(dmx.cfx.get() - mixState.cfx[i]) > 1e-4) dmx.cfx.set(mixState.cfx[i]);
       }
-      followSync(i);
-      if (d.scr) d.scratchTick();
-      setText(s.phrase, 'phrase', s, phraseText(d, pos));
-      // el empujón del jog se apaga solo en cuanto el dedo deja de moverse
-      if (d.bend !== 0 && now - jogMoveT[i] > 70) { var bb = d.bend * 0.6; d.setBend(Math.abs(bb) < 0.002 ? 0 : bb); }
-      ui.sync.setOn(!!d.syncTo);
-      ui.bIn.setOn(d.loopActive); ui.bOut.setOn(d.loopActive); ui.bLoop4.setOn(d.loopActive);
+      lamp(ui.sync, !!d.syncTo);
+      lamp(ui.bIn, d.loopActive); lamp(ui.bOut, d.loopActive); lamp(ui.bLoop4, d.loopActive);
       ui.bIn.btn.classList.toggle('blink', adj[i] === 'in'); ui.bOut.btn.classList.toggle('blink', adj[i] === 'out');
-      ui.play.setOn(d.playing || (d.scr && d.scr.was));
-      ui.cue.setOn(d.cuePreview || (d.buffer && !d.playing && Math.abs(d.pos - d.cuePoint) < 0.02));
-
-      // jog: gira a 33⅓ rpm y el anillo muestra el progreso de la pista
-      var ang = Math.round(((pos * 200) % 360) * 2) / 2;
-      if (ang !== jogAngle[i]) { jogAngle[i] = ang; ui.jplat.style.transform = 'rotate(' + ang + 'deg)'; }
-      var pct = dur ? Math.round(pos / dur * 1000) / 10 : 0;
-      if (pct !== ringPct[i]) { ringPct[i] = pct; ui.jog.style.setProperty('--p', pct + '%'); }
+      lamp(ui.play, !!(d.playing || (d.scr && d.scr.was)));
+      lamp(ui.cue, !!(d.cuePreview || (d.buffer && !d.playing && Math.abs(d.pos - d.cuePoint) < 0.02)));
     }
-    if (!refs.smid.classList.contains('coaching') && (decks[0].buffer || decks[1].buffer)) Waveform.drawDual(refs.dual, decks, colors);
+    if (!refs.smid.classList.contains('coaching') && (decks[0].buffer || decks[1].buffer) && !cover) Waveform.drawDual(refs.dual, decks, colors);
     applyBeatFx();
     updateFxInfo();
     if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }

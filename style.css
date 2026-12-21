@@ -554,3 +554,12 @@ body.helpmode .help-sel { outline: 2px solid var(--accent) !important; }
 .coach.float .coach-head { font-size: 12px; } .coach.float .coach-head button { min-height: 32px; padding: 0 9px; border-radius: 7px; }
 .coach.float .coach-text { font-size: clamp(12px, 1.9vh, 16px); min-height: 2.5em; color: #fff; overflow: visible; }
 .coach.float .coach-text.count { font-size: 34px; } .coach.float .coach-tap { min-height: 44px; }
+
+/* ---------- más sitio para las ondas y menos trabajo para el navegador ---------- */
+.smid > .srow { align-items: center; }
+.srow > .mtop { flex: 1 1 0; } .srow > .fxinfo { flex: 1 1 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.smid.coaching .srow > .mtop, .smid.coaching .srow > .fxinfo { display: none; }
+.status.flash { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); z-index: 59; pointer-events: none; background: #15181ff2; color: #fff; border: 1px solid var(--accent); border-radius: 8px; padding: 6px 14px; font-size: clamp(12px, 1.9vh, 15px); max-width: 94%; }
+.dual { touch-action: none; cursor: grab; } .dual:active { cursor: grabbing; }
+.dscreen { contain: strict; } .vu, .pads, .dmix { contain: layout style; }
+.jplat { will-change: transform; }

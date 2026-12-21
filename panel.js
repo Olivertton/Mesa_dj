@@ -300,13 +300,14 @@
     var refs = { decks: [], cueBtns: [], eqKnobs: [], chanFaders: [], ctrl: { trim: [], hi: [], mid: [], low: [], cfx: [], chan: [], xf: null } };
     screenRoot.appendChild(screenDeck(1));
     var mid = el('div', 'smid');
-    mid.innerHTML = '<div class="mtop"><span class="brand" aria-label="logo"></span><span class="status">audio sin iniciar</span>' +
-                    '<span class="fxinfo">BEAT FX · ECHO · 1</span></div><div class="dualwrap"><canvas class="dual" data-help="dual"></canvas></div>';
+    mid.innerHTML = '<div class="dualwrap"><canvas class="dual" data-help="dual"></canvas></div>';
     var srow = el('div', 'srow');
+    srow.innerHTML = '<span class="mtop"><span class="brand" aria-label="logo"></span><span class="status">audio sin iniciar</span></span>';
     refs.outBtn = UI.button({ label: 'SALIDA: SALA', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
     refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
     refs.classBtn = UI.button({ label: '▶ APRENDER', cls: 'outmode learn', help: 'learn' });
     srow.appendChild(refs.classBtn.el); srow.appendChild(refs.outBtn.el); srow.appendChild(refs.menuBtn.el);
+    srow.appendChild(el('span', 'fxinfo', 'BEAT FX · ECHO · 1'));
     mid.appendChild(srow);
     // menú: se abre sobre la pantalla central
     var menu = refs.menu = el('div', 'menu'); menu.hidden = true;

@@ -37,24 +37,25 @@
     this.dry = ctx.createGain();                              // señal original
     this.output = ctx.createGain();                           // salida del efecto
     this.s = { type: 'ECHO', beats: 1, bpm: 120, depth: 0.5, on: false };
-    var b = this.b = {}, out = this.output;
+    var b = this.b = {};
+    this.live = {}; this.idle = {};   // efectos enchufados a la salida / temporizadores para desenchufarlos
 
     var e = b.ECHO = { in: ctx.createGain(), delay: ctx.createDelay(8), fb: ctx.createGain(), wet: ctx.createGain() };
-    e.in.connect(e.delay); e.delay.connect(e.fb); e.fb.connect(e.delay); e.delay.connect(e.wet); e.wet.connect(out);
+    e.in.connect(e.delay); e.delay.connect(e.fb); e.fb.connect(e.delay); e.delay.connect(e.wet);
 
     var r = b.REVERB = { in: ctx.createGain(), conv: ctx.createConvolver(), wet: ctx.createGain() };
     r.conv.buffer = impulse(ctx, 2.8);
-    r.in.connect(r.conv); r.conv.connect(r.wet); r.wet.connect(out);
+    r.in.connect(r.conv); r.conv.connect(r.wet);
 
     var f = b.FLANGER = { in: ctx.createGain(), delay: ctx.createDelay(0.05), fb: ctx.createGain(), wet: ctx.createGain(), l: lfo(ctx, 'triangle') };
     f.delay.delayTime.value = 0.004; f.l.amt.gain.value = 0.0025;
     f.l.amt.connect(f.delay.delayTime);
-    f.in.connect(f.delay); f.delay.connect(f.fb); f.fb.connect(f.delay); f.delay.connect(f.wet); f.wet.connect(out);
+    f.in.connect(f.delay); f.delay.connect(f.fb); f.fb.connect(f.delay); f.delay.connect(f.wet);
 
     var fl = b.FILTER = { in: ctx.createGain(), bq: ctx.createBiquadFilter(), wet: ctx.createGain(), l: lfo(ctx, 'triangle') };
     fl.bq.type = 'lowpass'; fl.bq.frequency.value = 2600; fl.bq.Q.value = 8;
     fl.l.amt.connect(fl.bq.frequency);
-    fl.in.connect(fl.bq); fl.bq.connect(fl.wet); fl.wet.connect(out);
+    fl.in.connect(fl.bq); fl.bq.connect(fl.wet);
 
     // TRANS: el oscilador cuadrado de Web Audio tiene rizado (no corta del todo); se usa un seno muy amplificado
     // y recortado, que da una onda cuadrada limpia con flancos de ~2 ms (sin chasquidos)
@@ -64,7 +65,7 @@
     t.clip.curve = new Float32Array([-1, 1]);
     t.l.osc.disconnect(); t.l.osc.connect(t.boost); t.boost.connect(t.clip); t.clip.connect(t.l.amt);
     t.l.amt.connect(t.gate.gain);
-    t.in.connect(t.gate); t.gate.connect(t.wet); t.wet.connect(out);
+    t.in.connect(t.gate); t.gate.connect(t.wet);
 
     this.cur = null;
     this._route();
@@ -89,6 +90,23 @@
     this.cur = this.s.type;
   };
 
+  // Un efecto apagado no debe gastar: se enchufa al encenderlo y se desenchufa cuando su cola ya no se oye.
+  BeatFx.prototype._power = function () {
+    var self = this, s = this.s;
+    TYPES.forEach(function (t) {
+      var on = s.on && s.type === t;
+      if (on) {
+        clearTimeout(self.idle[t]); self.idle[t] = 0;
+        if (!self.live[t]) { self.b[t].wet.connect(self.output); self.live[t] = true; }
+      } else if (self.live[t] && !self.idle[t]) {
+        self.idle[t] = setTimeout(function () {
+          self.idle[t] = 0; self.live[t] = false;
+          try { self.b[t].wet.disconnect(self.output); } catch (x) { /* nada */ }
+        }, t === 'ECHO' ? Math.min(30000, 4000 + self.time() * 12000) : t === 'REVERB' ? 5000 : 1000);
+      }
+    });
+  };
+
   BeatFx.prototype._p = function (p, v) { p.setTargetAtTime(v, this.ctx.currentTime, 0.015); };
 
   // o: { type, beats, bpm, depth, on } (solo lo que cambie)
@@ -108,6 +126,7 @@
   BeatFx.prototype._update = function () {
     var s = this.s, b = this.b, d = s.depth, time = this.time(), ins = !!INSERT[s.type], self = this;
     function P(p, v) { self._p(p, v); }
+    this._power();
     P(this.input.gain, s.on ? 1 : 0);
     P(this.dry.gain, s.on && ins ? 0 : 1);
     P(b.ECHO.delay.delayTime, time); P(b.ECHO.fb.gain, 0.2 + 0.55 * d); P(b.ECHO.wet.gain, d);

@@ -72,6 +72,21 @@
     return Math.min(p, this.buffer.duration);
   };
 
+  // Posición para DIBUJAR. El reloj del audio avanza a saltos (de 10 a 40 ms según el aparato) y va por delante de lo
+  // que oyes; Deck.visualT (hora del audio que se está oyendo; la calcula main.js en cada fotograma) corrige las dos cosas.
+  Deck.visualT = null;
+  Deck.prototype.viewPosition = function () {
+    var p = this.position();
+    if (!this.playing || this.scr || Deck.visualT === null) return p;
+    var v = p + (Deck.visualT - this.ctx.currentTime) * this.rate;
+    if (this.loopActive && this.loopEnd) {
+      var len = this.loopEnd - this.loopStart;
+      if (p >= this.loopStart && v < this.loopStart && this.ctx.currentTime - this.anchorT > len) v += len;
+      if (v >= this.loopEnd) v -= len;
+    } else if (v < this.anchorPos && this.ctx.currentTime - this.anchorT < 0.4) v = Math.min(p, this.anchorPos);   // recién arrancada: espera quieta a que se oiga
+    return Math.max(0, Math.min(this.buffer.duration, v));
+  };
+
   // Referencia del contador de compases: el "1" marcado o, si no hay, el primer pulso de la rejilla (como djay).
   Deck.prototype.barRef = function () { return this.downbeat != null ? this.downbeat : this.firstBeat; };
 
