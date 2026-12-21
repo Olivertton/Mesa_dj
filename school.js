@@ -62,7 +62,7 @@
     one: { t: 'Marca el "1" de la frase en los dos decks (botón rojo 1 de cada pantalla). Las pistas generadas ya lo traen.',
       ok: function () { return A.decks[0].downbeat != null && A.decks[1].downbeat != null; },
       hl: function () { return [].slice.call(document.querySelectorAll('.dscreen .one')); } },
-    out: { t: function () { return 'Pon la SALIDA (debajo de esta caja) en SPLIT: lo que preparas con CUE se oye por la oreja ' + ear('cue').toLowerCase() + ' y la sala por la ' + ear('mst').toLowerCase() + '. (O AURIC.)'; },
+    out: { t: function () { return 'Pon la SALIDA (arriba, junto a MENÚ) en SPLIT: lo que preparas con CUE se oye por la oreja ' + ear('cue').toLowerCase() + ' y la sala por la ' + ear('mst').toLowerCase() + '. (O AURIC.)'; },
       ok: function () { return A.mixState.hp.mode >= 1; }, hl: function () { return [R().outBtn.btn]; } },
     play1: { t: 'Deck 1: fader 1 arriba, crossfader al centro y PLAY.',
       ok: function () { var m = A.mixState; return A.decks[0].playing && m.chan[0] > 0.85 && Math.abs(m.xf) < 0.25; },
@@ -101,7 +101,7 @@
   function bars(sec, d) { return sec / (240 / (d || A.decks[0]).currentBpm()); }
   var Q = {
     load1: { t: 'Carga una pista en el deck 1 (MENÚ → BIBLIOTECA, o MENÚ → ESCUELA → "Generar 2 pistas").',
-      ok: function () { return A.decks[0].buffer && A.decks[0].bpm; }, hl: function () { return [R().menuBtn.btn, R().decks[0].load.btn]; } },
+      ok: function () { return A.decks[0].buffer && A.decks[0].bpm; }, hl: function () { return [R().menuBtn.btn, document.querySelector('.dscreen.d1 .dtitle')]; } },
     one1: { t: 'Marca el "1" de la frase del deck 1 (botón rojo 1 de su pantalla). En las pistas generadas ya viene marcado.',
       ok: function () { return A.decks[0].downbeat != null; }, hl: function () { return [document.querySelector('.dscreen.d1 .one')]; } },
     play1only: { t: 'Pulsa PLAY en el deck 1 (fader 1 arriba).',
@@ -140,7 +140,7 @@
       steps: [P.load,
         { t: 'Pulsa PLAY en el deck 1 con su fader arriba: es lo que suena "en la sala".',
           ok: function () { return A.decks[0].playing && A.mixState.chan[0] > 0.5; }, hl: function () { return [R().decks[0].play.btn, R().chanFaders[0]]; } },
-        { t: 'Cambia la SALIDA (botón de la pantalla central, aquí debajo) hasta que ponga SPLIT.',
+        { t: 'Cambia la SALIDA (arriba, junto a MENÚ) hasta que ponga SPLIT.',
           ok: function () { return A.mixState.hp.mode === 2; }, hl: function () { return [R().outBtn.btn]; } },
         { t: function () { return 'En SPLIT, tu oreja ' + ear('mst') + ' es la SALA: ahí oyes el deck 1. Ahora pon a sonar el deck 2 con su fader ABAJO: la sala no lo oye.'; },
           ok: function () { return A.decks[1].playing && A.mixState.chan[1] < 0.1; }, hl: function () { return [R().chanFaders[1], R().decks[1].play.btn]; } },
@@ -406,7 +406,8 @@
   function loadProg() { try { return JSON.parse(localStorage.getItem('mesadj.school') || '{}') || {}; } catch (e) { return {}; } }
   function saveProg(id, good, total) {
     var p = loadProg(), old = p[id];
-    if (!old || good / Math.max(1, total) >= old.good / Math.max(1, old.total)) p[id] = { good: good, total: total, t: Date.now() };
+    if (old) old.last = Date.now();
+    if (!old || good / Math.max(1, total) >= old.good / Math.max(1, old.total)) p[id] = { good: good, total: total, t: Date.now(), last: Date.now() };
     try { localStorage.setItem('mesadj.school', JSON.stringify(p)); } catch (e) { /* sin almacenamiento */ }
   }
 
@@ -427,6 +428,7 @@
   // hasta que pulsas EMPEZAR (con cuenta atrás 3, 2, 1).
   function start(lesson, forceIntro) {
     if (D.sum) closeSummary();
+    if (root.Profe) root.Profe.close();
     if (root.MixGames && root.MixGames.active()) root.MixGames.stop();
     if (cur) stop();
     A.resetTable();
@@ -434,7 +436,13 @@
     cur = { L: lesson, i: 0, s: { drift: [], clash: 0, overlap: 0 }, last: performance.now(), doneT: 0, shown: -1, ready: false };
     D.mgr.hidden = true;
     D.coach.hidden = false;
-    if (D.smid) D.smid.classList.add('coaching');
+    // la caja va bajo la pantalla para no tapar las ondas; en la de EQ se necesita el TRIM, que está justo ahí
+    var fl = lesson.id !== 'eq';
+    D.coach.classList.toggle('float', fl);
+    if (fl) {
+      var q = document.querySelector('.mixer').getBoundingClientRect();
+      D.coach.style.left = q.left + 3 + 'px'; D.coach.style.top = q.top + 3 + 'px'; D.coach.style.width = q.width - 6 + 'px';
+    } else { D.coach.style.cssText = ''; if (D.smid) D.smid.classList.add('coaching'); }
     readyScreen();
     if (forceIntro || !introSeen(lesson.id)) {
       markIntro(lesson.id);
@@ -676,9 +684,9 @@
       bad.forEach(function (r) { ul.appendChild(el('li', '', r[1] + (r[4] ? ': objetivo ' + r[4] : '') + ' (tú: ' + r[2] + ')')); });
     } else howTo.appendChild(el('p', 'sum-need good', '¡Todo en verde! Tienes las 3 estrellas.'));
     secs.splice(2, 0, section('Estrellas', howTo));
-    if (next) btns.push(['Siguiente: ' + next.title, function () { start(next); }, true]);
-    btns.push(['Repetir', function () { start(L); }, !next]);
-    btns.push(['Lecciones', function () { A.pauseAll(); root.School.open(); }]);
+    btns.push(['Repetir', function () { start(L); }]);
+    if (next) btns.push(['Siguiente: ' + next.title, function () { start(next); }]);
+    btns.push(['Mi camino', function () { A.pauseAll(); root.School.open(); }, true]);
     btns.push(['Seguir tocando', function () { }]);
     openSummary('¡' + L.title + ' completada!', after, rankLine, secs, btns);
   }
@@ -748,11 +756,18 @@
     m.hidden = true;
     var head = el('div', 'lm-head');
     head.appendChild(el('b', '', 'Escuela'));
+    var tabs = head.appendChild(el('div', 'pf-tabs')), tHoy = tabs.appendChild(el('button', 'pf-tab', 'Mi camino')), tAll = tabs.appendChild(el('button', 'pf-tab', 'Todo'));
+    D.view = function (all) {
+      D.home.hidden = !!all; D.all.hidden = !all; tHoy.classList.toggle('on', !all); tAll.classList.toggle('on', !!all);
+      if (!all && root.Profe) root.Profe.render(D.home);
+    };
+    tHoy.addEventListener('click', function () { D.view(false); }); tAll.addEventListener('click', function () { D.view(true); });
     D.gprog = head.appendChild(el('span', 'lm-prog'));
     var close = head.appendChild(el('button', 'lm-btn', 'Cerrar'));
     close.addEventListener('click', function () { m.hidden = true; });
     m.appendChild(head);
-    var body = el('div', 'sc-body');
+    D.home = m.appendChild(el('div', 'pf-home'));
+    var body = D.all = el('div', 'sc-body');
 
     var gen = el('div', 'sc-card');
     gen.appendChild(el('h3', '', 'Pistas de práctica (hard techno)'));
@@ -889,21 +904,27 @@
   // ---------- generar pistas ----------
   function pick(arr, n) { return arr[Math.floor(Math.random() * n) % arr.length]; }
   function generatePair(btn) {
-    var bpm1 = parseInt(D.bpmSel.value, 10), bpm2 = bpm1 + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 3));
+    btn.disabled = true; D.loadBoth.disabled = true;
+    makePair(parseInt(D.bpmSel.value, 10), function (t) { D.gprog.textContent = t; }, function (ids) {
+      btn.disabled = false; D.gprog.textContent = '';
+      D.lastIds = ids; D.loadBoth.disabled = false;
+      A.flash('Escuela: 2 pistas nuevas en la biblioteca');
+    }, function () { btn.disabled = false; D.gprog.textContent = 'No se pudo guardar en la biblioteca'; });
+  }
+  // Genera dos pistas y las guarda en la biblioteca: onDone([id1, id2])
+  function makePair(bpm1, onProg, onDone, onFail) {
+    var bpm2 = bpm1 + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 3));
     bpm2 = Math.max(148, Math.min(157, bpm2));
     var specs = [bpm1, bpm2], ids = [], k = 0;
-    btn.disabled = true; D.loadBoth.disabled = true;
     function one() {
       if (k >= 2) {
-        btn.disabled = false; D.gprog.textContent = '';
-        D.lastIds = ids; D.loadBoth.disabled = false;
-        A.flash('Escuela: 2 pistas nuevas en la biblioteca');
         if (root.LibUI) root.LibUI.refresh();
+        onDone(ids);
         return;
       }
       var bpm = specs[k], seed = Math.floor(Math.random() * 1e9) + 1;
       var name = pick(root.Gen.NAMES, Math.floor(Math.random() * 1000)) + ' ' + bpm;
-      D.gprog.textContent = 'Generando ' + (k + 1) + '/2: ' + name + '…';
+      onProg('Generando ' + (k + 1) + '/2: ' + name + '…');
       setTimeout(function () {               // deja que la pantalla se actualice antes del cálculo
         var g = root.Gen.generate({ bpm: bpm, seed: seed, sr: 44100 });
         var fake = { sampleRate: g.sampleRate, length: g.data.length, numberOfChannels: 1, getChannelData: function () { return g.data; } };
@@ -911,13 +932,13 @@
         var blob = new Blob([root.Gen.toWav(g.data, g.sampleRate)], { type: 'audio/wav' });
         var hc = g.cues.concat([null, null]);
         var meta = {
-          title: name, artist: 'Escuela Mesa DJ', genre: 'Hard techno', tags: ['escuela'], rating: 0,
+          title: name, artist: 'Escuela', genre: 'Hard techno', tags: ['escuela'], rating: 0,
           bpm: g.bpm, firstBeat: 0, downbeat: 0, hotcues: hc, duration: g.data.length / g.sampleRate, av: 'gen',   // rejilla exacta: no se recalcula
           added: Date.now() + k, fileName: 'escuela-' + seed + '.wav', size: blob.size, hasAudio: true
         };
         root.Library.add(meta, blob, { peaks: wf.peaks, perSec: wf.perSec, bands: wf.bands }).then(function (id) {
           ids.push(id); k++; one();
-        }).catch(function () { btn.disabled = false; D.gprog.textContent = 'No se pudo guardar en la biblioteca'; });
+        }).catch(onFail);
       }, 30);
     }
     root.Library.persist();
@@ -926,7 +947,10 @@
 
   root.School = {
     init: function (api, screenRoot, smid) { A = api; build(screenRoot, smid); },
-    open: function () { D.mgr.hidden = false; if (root.Games) root.Games.refresh(); },
+    open: function (all) { D.mgr.hidden = false; D.view(all === true); if (root.Games) root.Games.refresh(); },
+    hide: function () { D.mgr.hidden = true; },
+    makePair: makePair, starsOf: stars,
+    needsTracks: function (id) { return id !== 'ownprep'; },
     tick: tick,
     active: function () { return !!cur; },
     stopLesson: function () { stop(); },

@@ -9,6 +9,14 @@ Simulador de mesa DJ para tablet, con la distribución de un controlador de 2 de
 
 También funciona abriendo `index.html` directamente desde el almacenamiento del dispositivo (no usa módulos ni red).
 
+## ▶ APRENDER: el profe
+- **Mi camino**: una sesión corta para cada día (oído, lo siguiente y un repaso) y 6 etapas, de conocer la mesa a pinchar con tu música.
+- **Clases en 4 fases** (`profe.js`): **Escucha** (cómo suena mal y cómo suena bien, con prueba de oído) → **Míralo** (la mesa mezcla sola y lo cuenta en voz alta) → **Juntos** (cada control avisa con cuenta atrás y la música espera si te pierdes) → **Tú solo** (sin ayudas; se graba, se dibuja junto a la del profe y se da UNA corrección, la más importante).
+- Clases: La mesa en 5 minutos, Entrar por el break, Cambio directo al drop, Salida con eco, Cuadrar los bombos y El cruce de graves.
+- **♫ Con mi música**: las mismas clases con los dos temas cargados. Necesita el 1 en los dos decks y el break del deck 1 en el pad 4 (y el drop del deck 2 en el pad 5 para el corte y el eco).
+- Cada transición es una "partitura" (acciones por compases); añadir una clase es añadir una entrada en `CLASSES`.
+- La voz usa el español instalado en el dispositivo; sin voz quedan los subtítulos.
+
 ## Cómo se usa
 - **¿Dudas con un control?** MENÚ → **? AYUDA** y toca cualquier control: te dice qué hace (sin accionarlo). "Salir de la ayuda" para volver.
 - **MENÚ** (pantalla central): BIBLIOTECA, ESCUELA, PAD XY, AYUDA y VIBRACIÓN (sí/no, se recuerda). SALIDA se queda siempre a la vista.

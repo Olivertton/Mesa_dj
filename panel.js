@@ -305,7 +305,8 @@
     var srow = el('div', 'srow');
     refs.outBtn = UI.button({ label: 'SALIDA: SALA', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
     refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
-    srow.appendChild(refs.outBtn.el); srow.appendChild(refs.menuBtn.el);
+    refs.classBtn = UI.button({ label: '▶ APRENDER', cls: 'outmode learn', help: 'learn' });
+    srow.appendChild(refs.classBtn.el); srow.appendChild(refs.outBtn.el); srow.appendChild(refs.menuBtn.el);
     mid.appendChild(srow);
     // menú: se abre sobre la pantalla central
     var menu = refs.menu = el('div', 'menu'); menu.hidden = true;

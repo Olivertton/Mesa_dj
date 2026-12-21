@@ -820,10 +820,13 @@
   }
   function pauseAll() { decks.forEach(function (d) { if (d.scr) d.scratchEnd(); d.pause(); }); }
 
-  School.init({ decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
+  var schoolApi = { decks: decks, mixState: mixState, fxState: fxState, refs: refs, flash: function (m) { flash(m); },
                 resetTable: resetTable, pauseAll: pauseAll, setFold: setFold, isFolded: function () { return refs.decks[0].root.classList.contains('folded'); },
-                loadFromLibrary: loadFromLibrary, audio: audio, vu: function (i) { return vuShown[i]; } }, document.getElementById('screen'), refs.smid);
+                loadFromLibrary: loadFromLibrary, audio: audio, vu: function (i) { return vuShown[i]; } };
+  Profe.init(schoolApi);
+  School.init(schoolApi, document.getElementById('screen'), refs.smid);
   refs.schoolBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
+  refs.classBtn.btn.addEventListener('click', function () { refs.menu.hidden = true; ensureAudio(); School.open(); });
 
   // ---- etapa 8: pad XY (extra, no existe en la FLX4) ----------------------
   // Mientras el dedo está en el pad, el Beat FX suena: horizontal = tiempo (pulsos), vertical = cantidad.
@@ -972,6 +975,7 @@
     updateFxInfo();
     if (now - lastSaveT > 1500) { lastSaveT = now; saveDecks(); }
     School.tick();
+    try { Profe.tick(); } catch (e) { console.error(e); Profe.close(); flash('La clase ha fallado y la he cerrado. La mesa sigue funcionando.'); }
     smartFaderTick();
     if (now - lastStatus > 1000 && now > flashUntil) {
       lastStatus = now;

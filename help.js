@@ -41,6 +41,7 @@
     'LEVEL/DEPTH': 'LEVEL/DEPTH: cantidad de efecto del Beat FX.',
     'ON/OFF': 'ON/OFF: enciende o apaga el Beat FX (el eco deja su cola). SHIFT + ON/OFF (RELEASE FX): apaga y corta la cola.',
     'crossfader': 'Crossfader: izquierda = deck 1, derecha = deck 2, centro = los dos. Doble toque = centro.',
+    'learn': 'APRENDER: tu sesión de hoy y el camino completo. El profe mezcla delante de ti, luego lo hacéis juntos y luego lo haces solo.',
     'dual': 'Vista central (como la pantalla de rekordbox): las dos ondas una encima de otra con el mismo cabezal rojo. Si los bombos de arriba y de abajo caen en la misma vertical, van cuadrados. Los números son los compases. Las 4 casillas del medio marcan en qué pulso del compás va cada deck: si se encienden a la vez, están en fase.',
     'screen': 'Pantalla: título, BPM, tempo, tiempo, contador de frases (F · compás/16 · pulsos · faltan), botón 1 (marca el inicio de frase) y ½ / ×2 (corrige el BPM). Arriba la vista general (toca para saltar) y debajo la onda.',
     'out': 'SALIDA: SALA (solo el master, lo que oye la gente), AURIC. (mezcla CUE/MASTER con MIX) o SPLIT (izquierda CUE, derecha master).',
