@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var A = null, D = {}, snd = null, out = null, run = null;
-  var CHART_COLOR = '#e8760c';   // naranja validado para la superficie oscura
+  var CHART_COLOR = '#8fb8ff';   // azul claro: se lee bien sobre la superficie oscura con cualquier color de acento
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);

@@ -754,6 +754,18 @@
     vibLabel();
     flash('SPLIT: ' + splitHint());
   });
+  // color de los botones encendidos y los avisos
+  var ACCENTS = [['LIMA', '#c6f432'], ['HIELO', '#e8eefc'], ['TURQUESA', '#2fe6c8'], ['VIOLETA', '#b69cff']], accent = 0;
+  try { accent = Math.max(0, ACCENTS.map(function (a) { return a[0]; }).indexOf(localStorage.getItem('mesadj.accent'))); } catch (e) { /* nada */ }
+  function applyAccent() {
+    document.documentElement.style.setProperty('--accent', ACCENTS[accent][1]);
+    refs.colorBtn.btn.textContent = 'COLOR: ' + ACCENTS[accent][0];
+  }
+  applyAccent();
+  refs.colorBtn.btn.addEventListener('click', function () {
+    accent = (accent + 1) % ACCENTS.length; applyAccent();
+    try { localStorage.setItem('mesadj.accent', ACCENTS[accent][0]); } catch (e) { /* nada */ }
+  });
   refs.vibBtn.btn.addEventListener('click', function () { UI.setVibrate(!UI.vibrate()); vibLabel(); UI.haptic(); });
 
   // Modo ayuda: mientras está activo, tocar un control explica qué hace (y no lo acciona).

@@ -71,18 +71,44 @@
     voice = v.filter(function (x) { return /es[-_]ES/i.test(x.lang); })[0] || v[0] || null;
   }
   if (root.speechSynthesis) { findVoice(); try { root.speechSynthesis.addEventListener('voiceschanged', findVoice); } catch (e) { /* nada */ } }
-  var duckT = 0;
-  function duck(on) {                             // baja la música mientras habla
+  var duckT = 0, clip = null, clips = {}, talkEnd = 0;
+  function duck(on) {                             // la música se aparta mientras habla: queda de fondo, sin pararse
     var mx = A.audio.mixer; clearTimeout(duckT);
-    if (mx) mx.outSum.gain.setTargetAtTime(on ? 0.4 : 1, A.audio.ctx.currentTime, on ? 0.05 : 0.2);
+    if (mx) mx.outSum.gain.setTargetAtTime(on ? 0.16 : 1, A.audio.ctx.currentTime, on ? 0.06 : 0.25);
   }
-  function hush() { if (root.speechSynthesis) root.speechSynthesis.cancel(); duck(false); }
+  function hush() {
+    talkEnd = 0; speakId++;
+    if (clip) { try { clip.onended = null; clip.stop(); } catch (e) { /* nada */ } clip = null; }
+    if (root.speechSynthesis) root.speechSynthesis.cancel();
+    duck(false);
+  }
+  function talking() { return performance.now() < talkEnd; }
+  // Cada frase del profe está grabada en voz/<código>.mp3 (herramientas/voz.py). El código sale del propio texto.
+  function code(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ('0000000' + (h >>> 0).toString(16)).slice(-8); }
+  var speakId = 0;
   function speak(t) {
-    if (!voiceOn || !voice || !root.speechSynthesis) return;
-    root.speechSynthesis.cancel();
+    if (!voiceOn) return;
+    hush();
+    var id = ++speakId, k = code(t), ctx = A.audio.ctx, len = (root.VOZ || {})[k];
+    if (!len || !ctx) return speakDevice(t);
+    talkEnd = performance.now() + len * 1000 + 150;
+    (clips[k] || (clips[k] = fetch('voz/' + k + '.mp3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (z) { return ctx.decodeAudioData(z); }))).then(function (buf) {
+      if (id !== speakId) return;
+      var n = clip = ctx.createBufferSource(); n.buffer = buf;
+      n.connect(A.audio.mixer ? A.audio.mixer.softClip : ctx.destination);   // después del limitador: la música no la aplasta
+      n.onended = function () { if (clip === n) { clip = null; talkEnd = 0; duck(false); } };
+      talkEnd = performance.now() + buf.duration * 1000 + 100;
+      duck(true); n.start();
+    }).catch(function () { delete clips[k]; if (id === speakId) speakDevice(t); });
+  }
+  // De reserva: la voz que traiga el aparato
+  function speakDevice(t) {
+    talkEnd = 0;
+    if (!voice || !root.speechSynthesis) return;
     var u = new SpeechSynthesisUtterance(t);
     u.voice = voice; u.lang = voice.lang; u.rate = 1.08;
-    u.onend = u.onerror = function () { duck(false); };
+    u.onend = u.onerror = function () { duck(false); talkEnd = 0; };
+    talkEnd = performance.now() + 1500 + t.length * 90;
     duck(true); root.speechSynthesis.speak(u);
     duckT = setTimeout(function () { duck(false); }, 1500 + t.length * 90);   // por si el navegador no avisa del final
   }
@@ -125,7 +151,7 @@
       say: [[-8, 'He dejado el Beat FX en ECHO, solo para el canal uno, con un pulso de tiempo.'],
         [-4, 'En el último compás de la frase enciendo el eco. Escucha cómo se repite el bombo.'],
         [0.4, 'Corto el uno, entra el dos, y la cola del eco se queda flotando.'],
-        [3.2, 'Eco apagado, para que no me sorprenda en la siguiente.']],
+        [3.4, 'Eco apagado, para que no me sorprenda en la siguiente.']],
       ab: { bad: { label: 'Sin eco', note: 'El corte se oye seco, de golpe.', from: -4, to: 4, ev: [{ c: 'chan0', to: 0, at: 0 }, { c: 'play1', at: 0 }] },
         good: { label: 'Con eco', note: 'El tema viejo se despide.', from: -4, to: 4, ev: [{ c: 'fx', to: 1, at: -1 }, { c: 'chan0', to: 0, at: 0 }, { c: 'play1', at: 0 }, { c: 'fx', to: 0, at: 3 }] } }
     },
@@ -137,7 +163,7 @@
         { c: 'shift1', to: -0.17, at: 14 }, { c: 'nudge1', to: 0.17, at: 19, n: 'Empujar deck 2' }],
       say: [[-2, 'Ahora los dos bombos caen juntos. Suena a uno solo.'], [4.3, 'Lo he descuadrado. ¿Oyes el galope? Pa-pam, pa-pam. El deck dos va por delante.'],
         [8.5, 'Va por delante, así que lo freno un momento, y suelto.'], [11, 'Un solo golpe otra vez. Mira cómo coinciden las ondas.'],
-        [14.3, 'Ahora va por detrás. El galope suena parecido, y es normal que dudes.'], [18.3, 'Lo empujo. Si hubiera ido a peor, probaría hacia el otro lado. Ese es todo el truco.'], [21.5, 'Cuadrado.']],
+        [14.3, 'Ahora va por detrás. El galope suena parecido, y es normal que dudes.'], [18.3, 'Lo empujo. Si hubiera ido a peor, probaría hacia el otro lado. Ese es todo el truco.'], [22.4, 'Cuadrado.']],
       ab: { bad: { label: 'Descuadrados', note: 'Galope: cada golpe suena doble.', from: 4, to: 10, off: 0.17, ev: [{ c: 'play1', at: 0 }] },
         good: { label: 'Cuadrados', note: 'Dos temas, un solo bombo.', from: 4, to: 10, ev: [{ c: 'play1', at: 0 }] } }
     },
@@ -447,7 +473,7 @@
       }
       g.stroke(); g.setLineDash([]);
       // tú
-      g.beginPath(); g.lineWidth = 3; g.strokeStyle = c === 'fx' ? '#ff8a1f' : /0$/.test(c) ? '#3da9ff' : '#ff4fa3';
+      g.beginPath(); g.lineWidth = 3; g.strokeStyle = c === 'fx' ? '#fff' : /0$/.test(c) ? '#3da9ff' : '#ff4fa3';
       var on = false;
       x.rec.forEach(function (r) { if (r.b < b0) return; var q = c === 'chan0' ? (r.p0 ? r.chan0 : 0) : c === 'chan1' ? (r.p1 ? r.chan1 : 0) : r[c]; g[on ? 'lineTo' : 'moveTo'](px(r.b), py(q)); on = true; });
       g.stroke();
@@ -572,6 +598,7 @@
       });
     }
     modal(cls.title, [why, el('p', 'pf-dim', 'Escucha las dos:'), row, q], [['Ver cómo se hace', function () { phase('demo'); }, true], ['Salir', close]]);
+    speak(cls.why);
   }
 
   // ---------- clase 0: yo toco, tú repites ----------
@@ -636,7 +663,7 @@
     });
     if (!E.ask) {
       if (E.wait) badges(show);
-      if (t < E.wait) return;
+      if (t < E.wait || talking()) return;       // no se pisa a sí mismo
       E.ask = true; D.shield.hidden = true; say(s.ask); badges(E.showFor(s));
       if (s.tap) { D.tap.hidden = false; D.tap.textContent = '¡AQUÍ!'; }
     }
@@ -818,7 +845,7 @@
   root.Profe = {
     init: function (api) { A = api; build(); },
     tick: tick, open: open, close: function () { close(true); }, active: function () { return !!C; }, render: render,
-    _state: function () { return { X: X, E: E, C: C, now: D.now }; }, _phase: phase, _classes: CLASSES, _analyse: analyse, _plan: plan, _result: result, _set: set
+    _state: function () { return { X: X, E: E, C: C, now: D.now }; }, _phase: phase, _classes: CLASSES, _analyse: analyse, _plan: plan, _result: result, _set: set, _code: code, _talking: talking
   };
   // el progreso con tu música se apunta aparte
   var mark0 = mark; mark = function (id, k, v) { mark0(C && C.mine ? id + '+mine' : id, k, v); };

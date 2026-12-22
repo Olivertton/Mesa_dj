@@ -302,7 +302,7 @@
     var mid = el('div', 'smid');
     mid.innerHTML = '<div class="dualwrap"><canvas class="dual" data-help="dual"></canvas></div>';
     var srow = el('div', 'srow');
-    srow.innerHTML = '<span class="mtop"><span class="brand" aria-label="logo"></span><span class="status">audio sin iniciar</span></span>';
+    srow.innerHTML = '<span class="mtop"><span class="brand" aria-label="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="104 60 304 396"><circle cx="256" cy="210" r="120" fill="none" stroke="currentColor" stroke-width="44"/><circle cx="256" cy="210" r="30" fill="currentColor"/><rect x="241" y="72" width="30" height="76" rx="15" fill="#ffffff" stroke="#0b0c10" stroke-width="10" paint-order="stroke"/><rect x="124" y="398" width="264" height="22" rx="11" fill="#5a5e6b"/><rect x="292" y="372" width="54" height="74" rx="14" fill="#ffffff" stroke="#0b0c10" stroke-width="10" paint-order="stroke"/></svg></span><span class="status">audio sin iniciar</span></span>';
     refs.outBtn = UI.button({ label: 'SALIDA: SALA', cls: 'outmode', sub: 'toca para cambiar', help: 'out' });
     refs.menuBtn = UI.button({ label: '☰ MENÚ', cls: 'outmode', sub: 'biblioteca · escuela · ayuda', help: 'menu' });
     refs.classBtn = UI.button({ label: '▶ APRENDER', cls: 'outmode learn', help: 'learn' });
@@ -318,7 +318,8 @@
     refs.vibBtn = UI.button({ label: 'VIBRACIÓN', cls: 'menuitem', sub: 'al pulsar' });
     refs.splitBtn = UI.button({ label: 'SPLIT', cls: 'menuitem', sub: 'qué oreja es la preescucha' });
     refs.menuClose = UI.button({ label: '✕', cls: 'menuitem close' });
-    [refs.libBtn, refs.schoolBtn, refs.xyBtn, refs.helpBtn, refs.vibBtn, refs.splitBtn, refs.menuClose].forEach(function (b) { menu.appendChild(b.el); });
+    refs.colorBtn = UI.button({ label: 'COLOR', cls: 'menuitem', sub: 'botones y avisos' });
+    [refs.libBtn, refs.schoolBtn, refs.xyBtn, refs.helpBtn, refs.vibBtn, refs.colorBtn, refs.splitBtn, refs.menuClose].forEach(function (b) { menu.appendChild(b.el); });
     mid.appendChild(menu);
     // pad XY de efectos (como el de algunos programas de DJ; la FLX4 no lo tiene)
     var xy = el('div', 'xypad'); xy.hidden = true;

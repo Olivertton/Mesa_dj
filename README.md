@@ -15,7 +15,7 @@ También funciona abriendo `index.html` directamente desde el almacenamiento del
 - Clases: La mesa en 5 minutos, Entrar por el break, Cambio directo al drop, Salida con eco, Cuadrar los bombos y El cruce de graves.
 - **♫ Con mi música**: las mismas clases con los dos temas cargados. Necesita el 1 en los dos decks y el break del deck 1 en el pad 4 (y el drop del deck 2 en el pad 5 para el corte y el eco).
 - Cada transición es una "partitura" (acciones por compases); añadir una clase es añadir una entrada en `CLASSES`.
-- La voz usa el español instalado en el dispositivo; sin voz quedan los subtítulos.
+- La voz del profe está grabada en `voz/` (Piper, voz es_ES *davefx*, licencia CC0). Si cambias un texto de `profe.js`, vuelve a lanzar `herramientas/voz.py`. Si falta una frase, usa la voz del dispositivo; y siempre quedan los subtítulos.
 
 ## Cómo se usa
 - **¿Dudas con un control?** MENÚ → **? AYUDA** y toca cualquier control: te dice qué hace (sin accionarlo). "Salir de la ayuda" para volver.
@@ -182,6 +182,8 @@ El único control **atenuado** es MIC LEVEL (micrófono): está dibujado para qu
 - **MENÚ** en una ventana propia (ya no se sale nada).
 - **Arrastrar las ondas grandes** (arriba deck 1, abajo deck 2): a la izquierda adelanta, a la derecha retrocede, y se oye como al mover el vinilo. Con SYNC, al soltar vuelve a caer en el golpe. Los hot cues se ven venir en esas ondas.
 - **Fluidez**: las ondas usan un reloj suavizado (el del audio avanza a saltos) y descuentan la latencia de salida, así que lo que cruza la raya roja es lo que oyes. Los efectos apagados se desenchufan del motor de audio. Textos, pads y luces van a 30 por segundo. Si el aparato no llega, las ondas bajan de resolución solas.
+- **Ondas de muchos tonos**: el color dice qué suena (violeta y azul = graves, cian y verde = ataque y medios, amarillo = agudos) y se calibra con cada pista; la altura dice cuánto.
+- **MENÚ → COLOR**: lima, hielo, turquesa o violeta para los botones y avisos.
 - SYNC alinea los pulsos con la rejilla que detecta la app: si en alguna pista esa rejilla queda desplazada unos milisegundos, los pulsos no coincidirán del todo. Si te pasa, corrígelo a oído con el jog.
 - Cambiar el tamaño de un bucle o activarlo reinicia la fuente de audio y puede dejar un chasquido muy leve en ese instante.
 - El jog en pausa deja oír fragmentos cortos, no es un scratch real.

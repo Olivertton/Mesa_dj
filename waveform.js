@@ -5,8 +5,16 @@
 
   var PEAKS_PER_SEC = 200;
   var VIEW_SECONDS = 4.5;         // segundos reales visibles en la vista con scroll (unos 11 pulsos a 150 BPM)
-  // colores de las bandas (como la onda de 3 bandas de los programas de DJ): graves, medios, agudos
-  var C_LOW = '#2f6bff', C_MID = '#ff9d1a', C_HIGH = '#f4f4f4';
+  /* Color por CONTENIDO (como djay): cada columna toma un tono según su mezcla de graves, medios y agudos.
+   * Graves puros = azul violeta; al entrar medios pasa por cian y verde; con muchos agudos, amarillo y blanco cálido.
+   * PAL son 32 tonos: la forma (altura) dice cuánto suena y el color, qué suena. */
+  var STOPS = [[92, 70, 255], [38, 120, 255], [0, 196, 255], [0, 226, 168], [176, 236, 60], [255, 214, 64]], TONES = 32;
+  function ramp(k) {
+    var z = Math.min(0.9999, Math.max(0, k)) * (STOPS.length - 1), i = Math.floor(z), f = z - i;
+    return STOPS[i].map(function (v, c) { return Math.round(v + (STOPS[i + 1][c] - v) * f); });
+  }
+  function pal(mul) { var p = []; for (var i = 0; i < TONES; i++) p.push('rgb(' + ramp(i / (TONES - 1)).map(function (v) { return Math.round(v * mul); }).join(',') + ')'); return p; }
+  var PAL_OUT = pal(0.62), PAL_IN = pal(1);
 
   /* Un pico cada 1/200 s: total y por bandas. Las bandas se separan con filtros sencillos sobre la mezcla mono:
    * graves < ~200 Hz, agudos > ~2,5 kHz, medios en medio. */
@@ -66,23 +74,34 @@
     tmp.sort(function (a, b) { return a - b; });
     return tmp.length ? Math.max(1e-4, tmp[Math.min(tmp.length - 1, Math.floor(tmp.length * q))]) : 1;
   }
+  // Dónde está el peso del sonido: 0 = todo graves, 1 = todo agudos (null = silencio)
+  function tone(lo, md, hg) { var s = lo * 1.25 + md + hg; return s > 0.03 ? (md * 0.5 + hg) / s : null; }
   function norms(deck) {
     var c = deck._wnorm;
     if (c && c.peaks === deck.peaks && c.bands === deck.bands) return c;
     var B = deck.bands;
     c = { peaks: deck.peaks, bands: B, p: pct(deck.peaks, 0.995) };
     if (B) { c.l = pct(B.low, 0.995); c.m = pct(B.mid, 0.995); c.h = pct(B.high, 0.995); }
+    if (B) {                                        // margen de tonos de ESTA pista: así cada tema usa toda la paleta
+      var hs = [], st = Math.max(2, Math.floor(B.low.length / 6000));
+      for (var i = 0; i < B.low.length - 2; i += st) {
+        var z = tone(shape(Math.max(B.low[i], B.low[i + 1]) / c.l, 2.2), shape(Math.max(B.mid[i], B.mid[i + 1]) / c.m), shape(Math.max(B.high[i], B.high[i + 1]) / c.h));
+        if (z !== null) hs.push(z);
+      }
+      hs.sort(function (a, b) { return a - b; });
+      c.t0 = hs.length ? hs[Math.floor(hs.length * 0.06)] : 0; c.t1 = hs.length ? Math.max(c.t0 + 0.15, hs[Math.floor(hs.length * 0.94)]) : 1;
+    }
     deck._wnorm = c;
     return c;
   }
   // Curva de contraste: los golpes (bombo) destacan sobre el relleno (rumble, ruido).
   function shape(v, k) { return v <= 0 ? 0 : Math.pow(Math.min(1, v), k || 1.6); }
 
-  /* Dibuja la onda entre t0 y t0 + w·perPx. Con bandas, como la onda de 3 bandas de los programas de DJ:
-   * graves (azul) es la forma más grande, por fuera; medios (naranja) dentro y agudos (blanco) en el centro.
+  /* Dibuja la onda entre t0 y t0 + w·perPx. Con bandas: por fuera los graves (la forma del bombo), dentro
+   * los medios más vivos y, en el centro, los agudos en claro. El tono de cada columna sale de la mezcla de las tres.
    * Cada banda se escala con su propia referencia: así se ve dónde está el bombo aunque el tema esté muy alto.
    * Cada capa es un único trazado (pocas llamadas de dibujo: va fluido en tablet). */
-  var scratch = null;
+  var scratch = null, hue = null;
   // avg: en la vista general, media de cada tramo (se ve la forma del tema: break, subidas) en vez del máximo
   function bars(ctx, deck, color, t0, perPx, w, h, scale, avg) {
     var per = deck.peaksPerSec, pk = deck.peaks, B = deck.bands, dur = deck.duration, N = norms(deck);
@@ -104,21 +123,31 @@
         S[2 * w + x] = shape(mh / N.h) * 0.45;        // agudos: el núcleo
       } else S[x] = shape(m / N.p);
     }
-    var layers = B ? [[0, C_LOW], [1, C_MID], [2, C_HIGH]] : [[0, color]];
-    for (var L = 0; L < layers.length; L++) {
-      var off = layers[L][0] * w;
+    if (!B) {
       ctx.beginPath();
-      for (var xx = 0; xx < w; xx++) {
-        var v = S[off + xx];
-        if (v <= 0) continue;
-        var bh = Math.max(1, v * h * scale);
-        ctx.rect(xx, (h - bh) / 2, 1, bh);
-      }
-      ctx.fillStyle = layers[L][1];
-      ctx.fill();
+      for (var xx = 0; xx < w; xx++) if (S[xx] > 0) { var h0 = Math.max(1, S[xx] * h * scale); ctx.rect(xx, (h - h0) / 2, 1, h0); }
+      ctx.fillStyle = color; ctx.fill(); return;
     }
+    // tono de cada columna (0 = graves, 1 = agudos), suavizado con las vecinas para que no parpadee
+    if (!hue || hue.length < w) hue = new Float32Array(w);
+    var prev = -1;
+    for (x = 0; x < w; x++) {
+      var c = tone(S[x], S[w + x] / 0.72, S[2 * w + x] / 0.45);
+      c = c === null ? Math.max(0, prev) : Math.min(1, Math.max(0, (c - N.t0) / (N.t1 - N.t0)));
+      prev = prev < 0 ? c : prev + (c - prev) * 0.45; hue[x] = prev;
+    }
+    // se agrupan las columnas del mismo tono: pocas llamadas de dibujo
+    var by = [];
+    for (x = 0; x < w; x++) { var q = Math.round(hue[x] * (TONES - 1)); (by[q] || (by[q] = [])).push(x); }
+    function layer(off, colors, k) {
+      by.forEach(function (list, q) {
+        ctx.beginPath();
+        for (var j = 0; j < list.length; j++) { var v = S[off + list[j]] * k; if (v > 0) { var bh = Math.max(1, v * h * scale); ctx.rect(list[j], (h - bh) / 2, 1, bh); } }
+        ctx.fillStyle = typeof colors === 'string' ? colors : colors[q]; ctx.fill();
+      });
+    }
+    layer(0, PAL_OUT, 1); layer(0, PAL_IN, 0.62); layer(w, PAL_IN, 1); layer(2 * w, 'rgba(255,255,255,0.5)', 0.7);
   }
-
 
   /* La onda de desplazamiento se dibuja UNA vez en trozos (tiles) a escala fija y cada fotograma solo se copian
    * los 1-2 trozos visibles. Antes se recalculaba y pintaba columna a columna dos veces por fotograma, y en tablet
